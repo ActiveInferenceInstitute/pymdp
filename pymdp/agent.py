@@ -256,6 +256,13 @@ class Agent(Module):
         learn_D: bool = False,
         learn_E: bool = False,
     ) -> None:
+        if action_selection not in {"deterministic", "stochastic"}:
+            raise ValueError(
+                "`action_selection` must be either 'deterministic' or 'stochastic'"
+            )
+        if sampling_mode not in {"full", "marginal"}:
+            raise ValueError("`sampling_mode` must be either 'full' or 'marginal'")
+
         if B_action_dependencies is not None:
             assert num_controls is not None, "Please specify num_controls if you're also using complex action dependencies"
 
@@ -264,6 +271,10 @@ class Agent(Module):
 
         if learn_B and pB is None:
             raise ValueError("pB is required for B learning")
+        if learn_C or learn_D or learn_E:
+            raise NotImplementedError(
+                "Modern Agent learning currently supports only learn_A and learn_B"
+            )
 
         # extract high level variables
         self.num_modalities = len(A)
@@ -1028,7 +1039,8 @@ class Agent(Module):
                     f"size {batch} (the agent's batch_size, 1 by default), optionally followed by a time axis"
                 )
 
-        A = self.A
+        # Masking is per-call state, so never replace entries in self.A.
+        A = list(self.A)
         if mask is not None:
             A = list(A)
             for i, m in enumerate(mask):

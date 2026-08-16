@@ -13,6 +13,7 @@ from jax import numpy as jnp, random as jr
 
 from pymdp.algos import run_vanilla_fpi as fpi_jax
 from pymdp.algos import variational_filtering_step
+from pymdp.inference import update_posterior_states
 from pymdp.utils import random_factorized_categorical, random_A_array
 
 from pymdp.legacy.algos import run_vanilla_fpi as fpi_numpy
@@ -49,6 +50,23 @@ class TestInferenceJax(unittest.TestCase):
 
         np.testing.assert_array_equal(predicted[0], [1.0, 0.0])
         np.testing.assert_allclose(reverse[0], [[0.25, 0.75], [0.0, 0.0]])
+
+    def test_multifactor_inference_resolves_default_dependencies(self):
+        A = [jnp.ones((2, 2, 2)) / 2.0]
+        B = [
+            jnp.stack([jnp.eye(2), jnp.eye(2)], axis=-1),
+            jnp.stack([jnp.eye(2), jnp.eye(2)], axis=-1),
+        ]
+        obs = [jnp.array([1.0, 0.0])]
+        prior = [jnp.array([0.5, 0.5]), jnp.array([0.5, 0.5])]
+
+        result = update_posterior_states(
+            A, B, obs, None, prior=prior, method="fpi"
+        )
+
+        self.assertEqual(len(result), 2)
+        for factor in result:
+            self.assertTrue(bool(jnp.all(jnp.isfinite(factor))))
 
     def test_fixed_point_iteration_singlestate_singleobs(self):
         """

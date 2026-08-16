@@ -48,7 +48,12 @@ def _preserve_structural_zeros(expected: Array, support: Array) -> Array:
     return jnp.where(totals > 0, renormalized, masked)
 
 def update_obs_likelihood_dirichlet_m(
-    pA_m: Array, obs_m: Array, qs: list[Array], dependencies_m: list[int], lr: float = 1.0
+    pA_m: Array,
+    obs_m: Array,
+    qs: list[Array],
+    dependencies_m: list[int],
+    lr: float = 1.0,
+    support_mask: Array | None = None,
 ) -> tuple[Array, Array]:
     """Update one modality's Dirichlet parameters for the observation model.
 
@@ -141,11 +146,26 @@ def update_obs_likelihood_dirichlet(
 
     obs_m = lambda o, dim: index_to_onehot(o, dim) if not categorical_obs else o
     update_A_fn = (
-        lambda pA_m, o_m, dim, dependencies_m: None
+        lambda pA_m, a_m, o_m, dim, dependencies_m: None
         if pA_m is None
-        else update_obs_likelihood_dirichlet_m(pA_m, obs_m(o_m, dim), qs, dependencies_m, lr=lr)
+        else update_obs_likelihood_dirichlet_m(
+            pA_m,
+            obs_m(o_m, dim),
+            qs,
+            dependencies_m,
+            lr=lr,
+            support_mask=a_m,
+        )
     )
-    result = tree_map(update_A_fn, pA, obs, num_obs, A_dependencies, is_leaf=lambda x: x is None)
+    result = tree_map(
+        update_A_fn,
+        pA,
+        A,
+        obs,
+        num_obs,
+        A_dependencies,
+        is_leaf=lambda x: x is None,
+    )
     qA = []
     E_qA = []
     for i, r in enumerate(result):
@@ -159,7 +179,11 @@ def update_obs_likelihood_dirichlet(
     return qA, E_qA
 
 def update_state_transition_dirichlet_f(
-    pB_f: Array, actions_f: Array, joint_qs_f: Array | list[Array], lr: float = 1.0
+    pB_f: Array,
+    actions_f: Array,
+    joint_qs_f: Array | list[Array],
+    lr: float = 1.0,
+    support_mask: Array | None = None,
 ) -> tuple[Array, Array]:
     """Update one factor's Dirichlet parameters for the transition model.
 
