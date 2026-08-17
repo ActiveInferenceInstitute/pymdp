@@ -7,11 +7,6 @@ from pymdp.maths import multidimensional_outer, dirichlet_expected_value
 from pymdp.utils import index_to_onehot
 from jax.tree_util import tree_map
 from jaxtyping import Array
-from jax import vmap, nn, lax
-import jax
-import jax.numpy as jnp
-
-
 def _mask_counts_to_support(counts: Array, support: Array) -> Array:
     """Zero counts on structural zeros, including entire all-zero columns.
 
@@ -183,7 +178,6 @@ def update_state_transition_dirichlet_f(
     actions_f: Array,
     joint_qs_f: Array | list[Array],
     lr: float = 1.0,
-    support_mask: Array | None = None,
 ) -> tuple[Array, Array]:
     """Update one factor's Dirichlet parameters for the transition model.
 
@@ -220,7 +214,6 @@ def update_state_transition_dirichlet_f(
     dfdb = vmap(multidimensional_outer)(joint_qs_f + [actions_f]).sum(axis=0)
     dfdb = _mask_counts_to_support(dfdb, pB_f)
     qB_f = pB_f + lr * dfdb
-
     return qB_f, _preserve_structural_zeros(dirichlet_expected_value(qB_f), pB_f)
 
 def update_state_transition_dirichlet(
