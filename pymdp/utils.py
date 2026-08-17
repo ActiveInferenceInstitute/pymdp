@@ -141,7 +141,14 @@ def flatten_B_action_dims(
             and B_f.ndim >= len(B_dependency) + 2
             and B_f.shape[-1] == 1
         )
-        return B_f if has_action_axis else jnp.expand_dims(B_f, axis=-1)
+        if has_action_axis:
+            return B_f
+        if isinstance(B_f, sparse.BCOO):
+            return sparse.BCOO(
+                (B_f.data, jnp.pad(B_f.indices, ((0, 0), (0, 1)))),
+                shape=B_f.shape + (1,),
+            )
+        return jnp.expand_dims(B_f, axis=-1)
 
     dims = [num_controls[d] for d in action_dependency]
     target_shape = list(B_f.shape)[: -len(action_dependency)] + [math.prod(dims)]
@@ -169,7 +176,8 @@ def validate_normalization(tensor: Array, axis: int = 1, tensor_name: str = "ten
     """
 
     if isinstance(tensor, sparse.BCOO):
-        sums = sparse.sparsify(jnp.sum)(tensor, axis=axis).todense()
+        res = sparse.sparsify(jnp.sum)(tensor, axis=axis)
+        sums = res.todense() if hasattr(res, "todense") else res
     else:
         sums = jnp.sum(tensor, axis=axis)
 

@@ -10,6 +10,7 @@ import jax.tree_util as jtu
 from jax.experimental import sparse
 from jax import nn, vmap
 from pymdp import inference, control, learning, utils
+from pymdp.maths import _to_dense_if_sparse
 from pymdp.distribution import Distribution, get_dependencies
 from equinox import Module, field, tree_at
 
@@ -845,7 +846,9 @@ class Agent(Module):
                 return _match_stored_dtypes(qB, self.pB), _match_stored_dtypes(E_qB, self.B)
 
             def skip_B_step(_: Any) -> tuple[list[Array], list[Array]]:
-                return self.pB, self.B
+                dense_B = [jnp.asarray(_to_dense_if_sparse(b)) for b in self.B]
+                dense_pB = [jnp.asarray(_to_dense_if_sparse(pb)) for pb in self.pB] if self.pB is not None else self.pB
+                return dense_pB, dense_B
 
             qB, E_qB = lax.cond(can_update_B, update_B_step, skip_B_step, operand=None)
 
