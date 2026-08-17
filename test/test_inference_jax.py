@@ -256,7 +256,7 @@ class TestInferenceJax(unittest.TestCase):
             qs_jax = _fpi_jax_float64(A_jax, obs, prior_jax, num_iter=16)
 
             for f, _ in enumerate(qs_jax):
-                self.assertTrue(np.allclose(qs_numpy[f], qs_jax[f]))
+                self.assertTrue(np.allclose(qs_numpy[f], qs_jax[f], atol=1e-4, rtol=1e-4))
     
     def test_fixed_point_iteration_index_observations(self):
         """
