@@ -1,7 +1,9 @@
 # GNN pointer
 
-`pymdp` publishes generative models as Generalized Notation Notation
-specifications and validates them with the upstream GNN parser.
+The PyMDP bridge exports flat discrete models as Generalized Notation
+Notation specifications. The [example publisher](../examples/gnn/publish_gnn_spec.py)
+writes a specification on demand. The local gate verifies the exact upstream
+parser pin and exercises round trips on generated test models.
 
 - **Pin file:** [`.github/gnn-pin.json`](gnn-pin.json) — schema
   `gnn-importer-pin/v1`, repository

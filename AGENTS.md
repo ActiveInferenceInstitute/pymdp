@@ -57,7 +57,7 @@ uv venv .venv && uv sync --group test   # once (add --group dev --extra docs as 
 ./gate.sh test                          # unit gate: nightly marker deselected
 ./gate.sh test-full                     # everything, including nightly tests
 ./gate.sh notebooks                     # CI-tier notebook manifest
-./gate.sh gnn                           # GNN bridge tests (skips without PYMDP_GNN_ROOT)
+./gate.sh gnn                           # GNN pin, pointer and bridge tests
 ./gate.sh docs                          # notebook sync + strict mkdocs build
 ./gate.sh package                       # sdist/wheel build + install/import smoke test
 ./gate.sh all                           # lint, test, gnn, docs, notebooks
