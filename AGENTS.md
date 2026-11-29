@@ -80,8 +80,8 @@ additive and keep one canonical home per concept: joint composition for
 factorized models belongs to GNN, so multi-modality/multi-factor models are
 refused here rather than flattened by a second convention.
 
-- Pin: `.github/gnn-pin.json` records GNN v5.2.1
-  (`c0becd6aa1bf55e5b865c2fb96ae121232f2c6ca`). `pymdp.gnn.GNN_PINNED_RELEASE` /
+- Pin: `.github/gnn-pin.json` records GNN v5.3.0
+  (`8db7dab691a9707854f7aa9622b3e2c269383332`). `pymdp.gnn.GNN_PINNED_RELEASE` /
   `GNN_PINNED_REVISION` mirror it for library consumers, and `./gate.sh gnn`
   requires the two to agree (`--expected-tag` / `--expected-commit`), so a bump
   changes the pin first and the constants with it.
