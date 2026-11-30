@@ -181,7 +181,7 @@ This fork's `pymdp.gnn` bridge exports flat discrete POMDPs with one observation
 modality and one hidden-state factor as [Generalized Notation Notation](https://github.com/ActiveInferenceInstitute/Generalized_Notation_Notation)
 (GNN) specifications. The [interoperability guide](docs-mkdocs/guides/gnn-interoperability.md)
 shows how to install the fork from source, [export a three-state example](examples/gnn/publish_gnn_spec.py),
-and validate it against the GNN v5.3.0 parser recorded in [`.github/gnn-pin.json`](.github/gnn-pin.json).
+and validate it against the GNN v5.4.0 parser recorded in [`.github/gnn-pin.json`](.github/gnn-pin.json).
 GNN can then render and execute the specification through its pymdp route.
 See GNN's [downstream adoption guide](https://github.com/ActiveInferenceInstitute/Generalized_Notation_Notation/blob/main/docs/gnn/integration/downstream_adoption.md)
 for integration guidance.

@@ -7,8 +7,8 @@ Markdown specification and validates that specification with the real GNN
 parser, so a model defined in `pymdp` can be published, reviewed, and executed
 by GNN tooling without re-entering its matrices by hand.
 
-The bridge targets GNN **v5.3.0**, revision
-[`8db7dab691a9707854f7aa9622b3e2c269383332`](https://github.com/ActiveInferenceInstitute/Generalized_Notation_Notation/tree/8db7dab691a9707854f7aa9622b3e2c269383332).
+The bridge targets GNN **v5.4.0**, revision
+[`e2bba8ae2bb5c656558a59cfa5927229f3f4e436`](https://github.com/ActiveInferenceInstitute/Generalized_Notation_Notation/tree/e2bba8ae2bb5c656558a59cfa5927229f3f4e436).
 
 That revision is recorded in [`.github/gnn-pin.json`](https://github.com/ActiveInferenceInstitute/pymdp/blob/master/.github/gnn-pin.json),
 read by GNN's own importer reader (`python -m gnn.importers check --repo .`),
@@ -106,7 +106,7 @@ an existing export. The exported bytes are independent of checkout WIP:
 ```bash
 GNN_EXPORT_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/pymdp-gnn-pin.XXXXXXXX")"
 git -C /path/to/Generalized_Notation_Notation \
-  archive 8db7dab691a9707854f7aa9622b3e2c269383332 src |
+  archive e2bba8ae2bb5c656558a59cfa5927229f3f4e436 src |
   tar -x -C "$GNN_EXPORT_ROOT"
 export PYMDP_GNN_ROOT="$GNN_EXPORT_ROOT/src"
 ```
@@ -125,7 +125,7 @@ exported = gnn.export_pinned_source(
     "/path/to/Generalized_Notation_Notation", export_root
 )
 os.environ["PYMDP_GNN_ROOT"] = str(exported.path)
-print(exported.revision)  # 8db7dab691a9707854f7aa9622b3e2c269383332
+print(exported.revision)  # e2bba8ae2bb5c656558a59cfa5927229f3f4e436
 ```
 
 Validate against the same model object used for export, which preserves the
@@ -193,9 +193,9 @@ agreement is not evidence that the pin authenticates a temporal extension.
 
 GNN at the pinned revision:
 
-- [Framework integration guide](https://github.com/ActiveInferenceInstitute/Generalized_Notation_Notation/blob/8db7dab691a9707854f7aa9622b3e2c269383332/docs/gnn/integration/framework_integration_guide.md)
-- [GNN syntax specification](https://github.com/ActiveInferenceInstitute/Generalized_Notation_Notation/blob/8db7dab691a9707854f7aa9622b3e2c269383332/docs/gnn/gnn_syntax.md)
-- [PyMDP implementation guide](https://github.com/ActiveInferenceInstitute/Generalized_Notation_Notation/blob/8db7dab691a9707854f7aa9622b3e2c269383332/docs/gnn/implementations/pymdp.md)
+- [Framework integration guide](https://github.com/ActiveInferenceInstitute/Generalized_Notation_Notation/blob/e2bba8ae2bb5c656558a59cfa5927229f3f4e436/docs/gnn/integration/framework_integration_guide.md)
+- [GNN syntax specification](https://github.com/ActiveInferenceInstitute/Generalized_Notation_Notation/blob/e2bba8ae2bb5c656558a59cfa5927229f3f4e436/docs/gnn/gnn_syntax.md)
+- [PyMDP implementation guide](https://github.com/ActiveInferenceInstitute/Generalized_Notation_Notation/blob/e2bba8ae2bb5c656558a59cfa5927229f3f4e436/docs/gnn/implementations/pymdp.md)
 
 Newer than the pinned revision, on GNN `main`:
 
