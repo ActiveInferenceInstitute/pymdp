@@ -27,14 +27,15 @@ Please see our companion paper, published in the Journal of Open Source Software
 
 `pymdp` is released and actively developed. The default backend since 1.0.0 is
 **JAX**; the archived NumPy implementation lives under `pymdp/legacy/` for
-migration and cross-validation. Everything below runs locally once the declared
-dependencies are installed (`uv sync --group test`).
+migration and cross-validation. Install the unit-test dependencies with
+`uv sync --group test`.
 
 - **Gates:** one entry point, `./gate.sh <arm>`; the unit gate is
   `./gate.sh test` (nightly tests and the notebook suite are separate arms).
   Arms are listed in [`docs-mkdocs/development/testing.md`](docs-mkdocs/development/testing.md).
 - **Docs:** [`docs/`](docs/README.md) is the fork's navigation hub.
-  `./gate.sh docs` syncs notebooks and builds the local site from `docs-mkdocs/`.
+  Install the docs extra with `uv sync --group test --extra docs`, then run
+  `./gate.sh docs` to sync notebooks and build the local site from `docs-mkdocs/`.
 - **Dependencies:** a fresh install downloads public dependencies. The unit
   tests and docs build run locally once the dependencies are installed.
 - **GNN interop:** `./gate.sh test` covers emission and refusal behavior.
@@ -176,19 +177,14 @@ We also have (and are continuing to build) a series of notebooks that walk throu
 
 ## Publishing models as Generalized Notation Notation (GNN)
 
-`pymdp` generative models can be published as [Generalized Notation Notation](https://github.com/ActiveInferenceInstitute/Generalized_Notation_Notation) (GNN) specifications — the plain-text language for Active Inference generative models — and validated against the real GNN parser pinned at GNN v5.3.0 (revision `8db7dab691a9707854f7aa9622b3e2c269383332`, recorded in [`.github/gnn-pin.json`](.github/gnn-pin.json) and read by GNN's own importer reader, `python -m gnn.importers check --repo .`):
-
-```python
-from pymdp import gnn
-
-spec = gnn.to_gnn_spec(agent, name="three_state_agent")  # GNN Markdown text
-path = gnn.write_gnn_spec("three_state_agent.gnn.md", agent, name="three_state_agent")
-
-report = gnn.validate_gnn_spec(agent, path)  # needs PYMDP_GNN_ROOT; see the guide
-assert report.ok, report.describe()
-```
-
-`validate_gnn_spec` re-parses the emitted file with the pinned GNN parser and compares every matrix, declared dimension and model parameter against the source arrays; GNN can then render and execute the specification through its own pymdp route. The [GNN interoperability guide](docs-mkdocs/guides/gnn-interoperability.md) documents the pinned-tree export, the round trip through GNN's renderer and executor, and the model class the bridge covers. GNN also maintains a [downstream adoption guide](https://github.com/ActiveInferenceInstitute/Generalized_Notation_Notation/blob/main/docs/gnn/integration/downstream_adoption.md) for repositories that consume it.
+This fork's `pymdp.gnn` bridge exports flat discrete POMDPs with one observation
+modality and one hidden-state factor as [Generalized Notation Notation](https://github.com/ActiveInferenceInstitute/Generalized_Notation_Notation)
+(GNN) specifications. The [interoperability guide](docs-mkdocs/guides/gnn-interoperability.md)
+shows how to install the fork from source, [export a three-state example](examples/gnn/publish_gnn_spec.py),
+and validate it against the GNN v5.3.0 parser recorded in [`.github/gnn-pin.json`](.github/gnn-pin.json).
+GNN can then render and execute the specification through its pymdp route.
+See GNN's [downstream adoption guide](https://github.com/ActiveInferenceInstitute/Generalized_Notation_Notation/blob/main/docs/gnn/integration/downstream_adoption.md)
+for integration guidance.
 
 Other repositories that specify or consume models in GNN:
 
