@@ -23,15 +23,15 @@ because it needs the pinned GNN tree, which the arm exports itself when
 
 ## Install
 
-The bridge itself needs only `numpy` (already a pymdp dependency). Validating a
-specification imports the GNN parser, which needs the parser's runtime
-dependencies:
+Install the bridge from the [Active Inference Institute fork](https://github.com/ActiveInferenceInstitute/pymdp).
+The bridge comes from this checkout, and the `gnn` extra supplies the dependencies
+used to validate a specification with the parser. From the fork's root, run:
 
 ```bash
-uv sync --group test --extra gnn        # defusedxml + psutil
-# or, into an existing environment:
-uv pip install defusedxml psutil
+uv sync --group test --extra gnn
 ```
+
+Run the Python examples below with `uv run --no-sync python` to use this environment.
 
 The GNN source tree stays external and pinned; you point the validator at an
 exported copy of it (below).
@@ -64,22 +64,23 @@ execution, and benchmark timings require their own evidence.
 
 ## Emit a specification
 
+This example builds a single-modality, single-factor agent with three states.
+
 ```python
 from jax import random as jr
 
 from pymdp import gnn, utils
 from pymdp.agent import Agent
 
-key = jr.PRNGKey(0)
-k1, k2 = jr.split(key)
-A = utils.random_A_array(k1, [3], [3])
+A = utils.random_A_array(jr.PRNGKey(0), [3], [3])
 B = utils.create_controllable_B([3], [3])
 C = utils.list_array_uniform([[3]])
 D = utils.list_array_uniform([[3]])
 agent = Agent(A=A, B=B, C=C, D=D, batch_size=1)
 
-spec = gnn.to_gnn_spec(agent, name="three_state_agent", num_timesteps=10)
-path = gnn.write_gnn_spec("three_state_agent.gnn.md", agent, name="three_state_agent", num_timesteps=10)
+model = gnn.FlatPOMDP.from_agent(agent, name="three_state_agent", num_timesteps=10)
+spec = gnn.to_gnn_spec(model)
+path = gnn.write_gnn_spec("three_state_agent.gnn.md", model)
 ```
 
 `to_gnn_spec` also accepts a `FlatPOMDP` (`gnn.FlatPOMDP.from_model(...)`,
@@ -110,9 +111,11 @@ git -C /path/to/Generalized_Notation_Notation \
 export PYMDP_GNN_ROOT="$GNN_EXPORT_ROOT/src"
 ```
 
-The same export is available from Python:
+Alternatively, export the source and set the parser path in the same Python
+session:
 
 ```python
+import os
 import tempfile
 
 from pymdp import gnn
@@ -121,17 +124,15 @@ export_root = tempfile.mkdtemp(prefix="pymdp-gnn-pin-")
 exported = gnn.export_pinned_source(
     "/path/to/Generalized_Notation_Notation", export_root
 )
+os.environ["PYMDP_GNN_ROOT"] = str(exported.path)
 print(exported.revision)  # 8db7dab691a9707854f7aa9622b3e2c269383332
 ```
 
-Then validate:
+Validate against the same model object used for export, which preserves the
+10-step horizon in the comparison:
 
 ```python
-report = gnn.validate_gnn_spec(
-    agent, path,
-    gnn_source_root=exported.path,
-    revision=exported.revision,
-)
+report = gnn.validate_gnn_spec(model, path, revision=gnn.GNN_PINNED_REVISION)
 print(report.describe())
 assert report.ok
 ```
@@ -161,9 +162,7 @@ and executes it with GNN, and asserts that the recorded beliefs match pymdp's
 own inference for the same observation/action sequence to within `1e-6`.
 
 ```bash
-PYMDP_GNN_ROOT="$GNN_EXPORT_ROOT/src" \
-PYMDP_GNN_CHECKOUT=/path/to/Generalized_Notation_Notation \
-./gate.sh gnn
+PYMDP_GNN_CHECKOUT=/path/to/Generalized_Notation_Notation ./gate.sh gnn
 ```
 
 `./gate.sh gnn` runs the shipped importer reader over the pin and pointer, then
