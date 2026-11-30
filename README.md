@@ -33,28 +33,23 @@ dependencies are installed (`uv sync --group test`).
 - **Gates:** one entry point, `./gate.sh <arm>`; the unit gate is
   `./gate.sh test` (nightly tests and the notebook suite are separate arms).
   Arms are listed in [`docs-mkdocs/development/testing.md`](docs-mkdocs/development/testing.md).
-- **Docs:** source lives in [`docs-mkdocs/`](docs-mkdocs/README.md) and builds
-  with `./gate.sh docs` (notebook sync + strict mkdocs).
-- **Network/credentials:** none required for install, tests, or a docs build.
-- **GNN interop:** `test/test_gnn_bridge.py` is opt-in and needs an exported GNN
-  tree (`PYMDP_GNN_ROOT`); it skips cleanly otherwise.
+- **Docs:** [`docs/`](docs/README.md) is the fork's navigation hub.
+  `./gate.sh docs` syncs notebooks and builds the local site from `docs-mkdocs/`.
+- **Dependencies:** a fresh install downloads public dependencies. The unit
+  tests and docs build run locally once the dependencies are installed.
+- **GNN interop:** `./gate.sh test` covers emission and refusal behavior.
+  `./gate.sh gnn` requires the pinned GNN source for parser and execution checks.
 
 ## Documentation
 
-The [fork documentation hub](docs/README.md) links the current library guides,
-verification instructions, and the [renderable JOSS manuscript](docs/manuscript/README.md).
+- Install, run a JAX example, migrate from NumPy, or export a GNN model. [Guides](docs/guides/README.md)
+- Look up array shapes, agent and environment interfaces, or the packaged API. [Reference](docs/reference/README.md)
+- Build this checkout's site, run the gates, or maintain the fork. [Development](docs/development/README.md)
+- Render the JOSS source edition and verify its provenance. [Manuscript](docs/manuscript/README.md)
 
-The published site is <https://pymdp-rtd.readthedocs.io/en/latest/>; its source
-is the [`docs-mkdocs/`](docs-mkdocs/README.md) tree.
-
-- [Docs source index](docs-mkdocs/index.md)
-- [Installation](docs-mkdocs/getting-started/installation.md)
-- [Quickstart (JAX)](docs-mkdocs/getting-started/quickstart-jax.md)
-- [Generative model structure](docs-mkdocs/guides/generative-model-structure.md)
-- [NumPy/legacy to JAX migration](docs-mkdocs/migration/numpy-to-jax.md)
-- [GNN interoperability](docs-mkdocs/guides/gnn-interoperability.md)
-- [Testing](docs-mkdocs/development/testing.md)
-- [API reference](docs-mkdocs/api/index.md)
+The published upstream site follows the upstream release. The fork's GNN
+bridge and other checkout-specific additions are documented in this repository
+and its local MkDocs build. [Upstream documentation](https://pymdp-rtd.readthedocs.io/en/latest/)
 
 ## Citing `pymdp`
 If you use `pymdp` in your work or research, please cite:
