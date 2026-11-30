@@ -15,10 +15,11 @@ This repository is a tracked fork of
 | --- | --- |
 | [`pymdp/`](pymdp/README.md) | The importable library (JAX-first; `legacy/` is the archived NumPy implementation). |
 | [`test/`](test/) | pytest suite; see [`docs-mkdocs/development/testing.md`](docs-mkdocs/development/testing.md). |
-| [`docs-mkdocs/`](docs-mkdocs/README.md) | Documentation source, built by [`mkdocs.yml`](mkdocs.yml) (`docs_dir: docs-mkdocs`). |
+| [`docs/`](docs/README.md) | Fork navigation, development and validation entry points, and the renderable JOSS source edition. |
+| [`docs-mkdocs/`](docs-mkdocs/README.md) | Upstream-inherited site source plus fork guides, built locally by [`mkdocs.yml`](mkdocs.yml). |
 | [`examples/`](examples/README.md) | Curated notebooks and runnable examples. |
 | [`scripts/`](scripts/README.md) | Docs build/serve and notebook tooling. |
-| [`paper/`](paper/) | JOSS paper artifacts. |
+| [`paper/`](paper/) | Upstream JOSS publication inputs. Use `docs/manuscript/` for the fork's Template render. |
 | [`.aii/`](.aii/README.md) | InstituteOS sidecar metadata. |
 | [`TODO.md`](TODO.md) · [`TASKS.md`](TASKS.md) | Owner backlog and planning signpost. |
 
