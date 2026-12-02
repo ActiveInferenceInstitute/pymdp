@@ -56,10 +56,11 @@ including retained initial failures and narrow corrective proofs.
 
 ## Documentation gaps
 
-- [ ] **No top-level `docs/`.** Documentation intentionally lives in
-  [`docs-mkdocs/`](docs-mkdocs/README.md) and is built by
-  [`mkdocs.yml`](mkdocs.yml) (`docs_dir: docs-mkdocs`). This is deliberate, not a
-  missing tree; recorded here so it is not "fixed" by duplicating the tree.
+- [x] **Top-level fork documentation.** [`docs/`](docs/README.md) provides
+  fork navigation and the [Template manuscript](docs/manuscript/README.md).
+  [`mkdocs.yml`](mkdocs.yml) builds the site from the upstream-inherited
+  [`docs-mkdocs/`](docs-mkdocs/README.md) source. The proposed source move is
+  tracked in [Institute issue #15](https://github.com/ActiveInferenceInstitute/.github/issues/15).
 - [x] ✓ **Single gate entry point.** `./gate.sh` now owns every check (lint,
   test, test-full, test-nightly, gnn, notebooks, notebooks-nightly, docs,
   package, bench, all) and the workflows and the pre-commit hook call those
