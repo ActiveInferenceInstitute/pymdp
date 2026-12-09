@@ -5,6 +5,7 @@
 
 import jax
 from jax import numpy as jnp, random as jr
+from jax.experimental import sparse
 from jax import tree_util as jtu
 from jax import nn
 import numpy as np
@@ -16,7 +17,7 @@ import json
 import io
 import matplotlib.pyplot as plt
 
-from jaxtyping import Array
+from jaxtyping import Array, ArrayLike
 
 from typing import (
     Any,
@@ -31,7 +32,20 @@ def to_nested_tuple(x):
     return x
 
 
-def norm_dist(dist: Array) -> Array:
+def index_to_onehot(index: Array | int, num_classes: int) -> Array:
+    """One-hot encode discrete indices, accepting integer or float index arrays.
+
+    `PymdpEnv` samples indices as floats (see `pymdp.envs.env.cat_sample`), but
+    `jax.nn.one_hot` has deprecated non-integer input, so cast before encoding.
+    Negative indices (the `-1` padding used by `rollout`) still encode to zeros.
+    """
+    index = jnp.asarray(index)
+    if not jnp.issubdtype(index.dtype, jnp.integer):
+        index = index.astype(jnp.int32)
+    return nn.one_hot(index, num_classes)
+
+
+def norm_dist(dist: Array | np.ndarray) -> Array | np.ndarray:
     """Normalizes a Categorical probability distribution.
 
     Parameters
@@ -44,7 +58,18 @@ def norm_dist(dist: Array) -> Array:
     Array
         Normalized distribution.
     """
-    return dist / dist.sum(0)
+    if isinstance(dist, np.ndarray):
+        denominator = dist.sum(0)
+        safe_denominator = np.where(denominator == 0, 1.0, denominator)
+        normalized = dist / safe_denominator
+        uniform = np.ones_like(dist) / dist.shape[0]
+        return np.where(denominator == 0, uniform, normalized)
+
+    denominator = dist.sum(0)
+    safe_denominator = jnp.where(denominator == 0, 1.0, denominator)
+    normalized = dist / safe_denominator
+    uniform = jnp.ones_like(dist) / dist.shape[0]
+    return jnp.where(denominator == 0, uniform, normalized)
 
 def list_array_norm_dist(dist_list: list[Array]) -> list[Array]:
     """Normalizes a list of Categorical probability distributions.
@@ -92,6 +117,43 @@ def resolve_b_action_dependencies(
         return [[f] for f in range(num_factors)]
     return B_action_dependencies
 
+
+def flatten_B_action_dims(
+    B_f: Array,
+    action_dependency: Sequence[int],
+    num_controls: Sequence[int],
+    B_dependency: Sequence[int] | None = None,
+) -> Array:
+    """Merge the control axes of one transition tensor into a single action axis.
+
+    `B_f` has shape `(*batch, next_state, *previous_states, *controls)`, with one
+    trailing control axis per entry of `action_dependency`. These axes are merged
+    in C order, so the flat action index matches `get_combination_index` over
+    `[num_controls[d] for d in action_dependency]`. A factor with no action
+    dependency gets a trailing size-1 action axis if it does not have one.
+    """
+    if len(action_dependency) == 0:
+        # An uncontrolled factor may be given with or without its trailing
+        # size-1 action axis (``random_B_array`` omits it). Add the axis
+        # only when it is missing: B_f is (*batch, next_state, *lagging_states[, 1]).
+        has_action_axis = (
+            B_dependency is not None
+            and B_f.ndim >= len(B_dependency) + 2
+            and B_f.shape[-1] == 1
+        )
+        if has_action_axis:
+            return B_f
+        if isinstance(B_f, sparse.BCOO):
+            return sparse.BCOO(
+                (B_f.data, jnp.pad(B_f.indices, ((0, 0), (0, 1)))),
+                shape=B_f.shape + (1,),
+            )
+        return jnp.expand_dims(B_f, axis=-1)
+
+    dims = [num_controls[d] for d in action_dependency]
+    target_shape = list(B_f.shape)[: -len(action_dependency)] + [math.prod(dims)]
+    return B_f.reshape(target_shape)
+
 def validate_normalization(tensor: Array, axis: int = 1, tensor_name: str = "tensor") -> Array:
     """
     Validate that a probability tensor has normalized distributions along a given axis.
@@ -113,7 +175,11 @@ def validate_normalization(tensor: Array, axis: int = 1, tensor_name: str = "ten
         distributions raise `ValueError`; JIT signals a runtime error.
     """
 
-    sums = jnp.sum(tensor, axis=axis)
+    if isinstance(tensor, sparse.BCOO):
+        res = sparse.sparsify(jnp.sum)(tensor, axis=axis)
+        sums = res.todense() if hasattr(res, "todense") else res
+    else:
+        sums = jnp.sum(tensor, axis=axis)
 
     # When traced under JIT we still need a JAX-compatible runtime assertion.
     # Equinox handles that case well for valid tensors, and the jittable Agent
@@ -1016,7 +1082,7 @@ def prepare_obs_for_block_diag(obs: list[Array], num_obs: Sequence[int]) -> list
         One-hot encoded observation arrays prepared for block-diagonal use.
     """
     # Convert to one-hot if needed
-    o_vec = [nn.one_hot(o, num_obs[m]) for m, o in enumerate(obs)]
+    o_vec = [index_to_onehot(o, num_obs[m]) for m, o in enumerate(obs)]
     obs_tmp = jtu.tree_map(lambda x: x[-1], o_vec)
     return obs_tmp
 

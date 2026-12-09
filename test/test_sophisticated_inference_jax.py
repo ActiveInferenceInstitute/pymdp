@@ -9,6 +9,7 @@ import numpy as np
 import jax.numpy as jnp
 import jax.random as jr
 import jax.tree_util as jtu
+import numpy as np
 
 from pymdp import control, utils
 from pymdp.agent import Agent
@@ -500,6 +501,83 @@ class TestSophisticatedInferenceJax(unittest.TestCase):
                 np.testing.assert_array_equal(tree.children_probs[0, 2:], 0.0)
                 self.assertTrue(np.all(np.isfinite(tree.neg_efe)))
                 self.assertTrue(np.all(np.isfinite(tree.children_probs)))
+    def test_si_plans_from_latest_belief_in_window(self):
+        # Ring of 3 locations, fully observed; actions 0=left, 1=stay, 2=right.
+        # The agent walked 0 -> 1 -> 2 and prefers location 2, so it should stay.
+        num_states = 3
+        eye = jnp.eye(num_states)
+        B = jnp.stack([jnp.roll(eye, -1, 0), eye, jnp.roll(eye, 1, 0)], axis=-1)
+        agent = Agent(
+            [eye],
+            [B],
+            C=[jnp.array([0.0, 0.0, 4.0])],
+            inference_algo="mmp",
+            inference_horizon=3,
+        )
+        qs = agent.infer_states(
+            [jnp.array([[0, 1, 2]])],
+            empirical_prior=agent.D,
+            past_actions=jnp.array([[[2], [2]]]),
+        )
+        self.assertEqual(qs[0].shape, (1, 3, num_states))
+
+        search_fn = si_policy_search(horizon=1, max_nodes=64, max_branching=8)
+        q_window, _ = search_fn(agent, qs=qs, rng_key=jr.PRNGKey(0))
+        q_latest, _ = search_fn(
+            agent, qs=jtu.tree_map(lambda x: x[:, -1:], qs), rng_key=jr.PRNGKey(0)
+        )
+
+        np.testing.assert_allclose(q_window, q_latest)
+        self.assertEqual(int(jnp.argmax(q_window[0])), 1)
+
+    def test_si_requires_single_step_policies(self):
+        A = [jnp.eye(3)]
+        B = [utils.create_controllable_B(3, 3)[0]]
+        agent = Agent(A, B, C=[jnp.array([0.0, 0.0, 4.0])], policy_len=2)
+        qs = jtu.tree_map(lambda x: jnp.expand_dims(x, -2), agent.D)
+        search_fn = si_policy_search(horizon=2, max_nodes=64, max_branching=16)
+
+        with self.assertRaisesRegex(ValueError, "policy_len=1"):
+            search_fn(agent, qs=qs, rng_key=jr.PRNGKey(0))
+
+    def test_si_respects_agent_efe_flags(self):
+        # Three locations; each model has one EFE term that would favour a
+        # location, and the agent switches that term off. Policies should then
+        # be scored equally, as `Agent.infer_policies` does.
+        B_loc = utils.create_controllable_B(3, 3)[0]
+        D_loc = jnp.array([1.0, 0.0, 0.0])
+
+        # utility only: location 2 is preferred, all states are observed directly
+        utility_agent = Agent(
+            [jnp.eye(3)],
+            [B_loc],
+            C=[jnp.array([0.0, 0.0, 8.0])],
+            D=[D_loc],
+            use_utility=False,
+        )
+
+        # information gain only: a context factor is revealed at location 1
+        uninformative = jnp.full((2, 2), 0.5)
+        A_context = jnp.stack([uninformative, jnp.eye(2), uninformative], axis=1)
+        info_gain_agent = Agent(
+            [A_context],
+            [B_loc, jnp.eye(2).reshape(2, 2, 1)],
+            C=[jnp.zeros(2)],
+            D=[D_loc, jnp.array([0.5, 0.5])],
+            A_dependencies=[[0, 1]],
+            num_controls=[3, 1],
+            use_states_info_gain=False,
+        )
+
+        for name, agent in [
+            ("use_utility=False", utility_agent),
+            ("use_states_info_gain=False", info_gain_agent),
+        ]:
+            with self.subTest(name):
+                q_pi, _ = self._run_si_search(agent, horizon=1)
+                q_pi_vanilla = self._run_vanilla_search(agent)
+                np.testing.assert_allclose(q_pi_vanilla[0], jnp.full(3, 1 / 3), atol=1e-6)
+                np.testing.assert_allclose(q_pi, q_pi_vanilla, atol=1e-6)
 
 
 if __name__ == "__main__":

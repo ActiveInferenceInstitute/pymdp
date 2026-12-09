@@ -196,6 +196,21 @@ def update_parameters_online(
     )
 
 
+def _latest_learning_observations(
+    observations: list[Array], categorical_obs: bool
+) -> list[Array]:
+    # Keep time axes aligned with the beliefs, but only count the newest datum.
+    # Zero categorical vectors and negative indices encode no observation.
+    def mask_earlier(obs: Array) -> Array:
+        if categorical_obs:
+            return obs.at[:, :-1].set(0)
+        if jnp.issubdtype(obs.dtype, jnp.unsignedinteger) or obs.dtype == jnp.bool_:
+            obs = obs.astype(jnp.int32)
+        return obs.at[:, :-1].set(-1)
+
+    return jtu.tree_map(mask_earlier, observations)
+
+
 def _compute_sequence_empirical_prior_next(
     updated_agent: Agent,
     qs_window: list[Array],
@@ -252,8 +267,10 @@ def _run_sequence_fixed_window_step(
         policy_search=policy_search,
         past_actions=action_hist,
         empirical_prior=empirical_prior,
-        learning_observations=observation_hist,
-        learning_actions=action_hist,
+        learning_observations=_latest_learning_observations(
+            observation_hist, agent.categorical_obs
+        ),
+        learning_actions=action_hist.at[:, :-1].set(-1),
         valid_steps=valid_steps,
         learning_beliefs=learning_beliefs,
     )
@@ -289,8 +306,10 @@ def _run_smoothing_fixed_window_step(
         action_prev,
         rng_key,
         policy_search=policy_search,
-        learning_observations=observation_hist,
-        learning_actions=action_hist,
+        learning_observations=_latest_learning_observations(
+            observation_hist, agent.categorical_obs
+        ),
+        learning_actions=action_hist.at[:, :-1].set(-1),
         learning_beliefs=qs_prev if learning_beliefs is None else learning_beliefs,
     )
     qs_carry = jtu.tree_map(_append_to_window, qs_prev, qs)
@@ -355,7 +374,12 @@ def _init_windowed_carry(
     action_history_len: int,
     is_sequence_method: bool,
 ) -> dict[str, Any]:
-    action_0 = -jnp.ones((agent.batch_size, agent.policies.policy_arr.shape[-1]), dtype=jnp.int32)
+    # Match the policy table's integer dtype (int64 under `jax_enable_x64`), which is
+    # what `agent.sample_action` returns, so the scan carry keeps a stable type.
+    action_0 = -jnp.ones(
+        (agent.batch_size, agent.policies.policy_arr.shape[-1]),
+        dtype=agent.policies.policy_arr.dtype,
+    )
 
     # Initialize windowed beliefs with D across all slots. Left padded slots are
     # intentionally prior-filled (not neutral-padded): sequence inference/learning
@@ -375,7 +399,7 @@ def _init_windowed_carry(
     )
     action_hist_0 = -jnp.ones(
         (agent.batch_size, action_history_len, agent.policies.policy_arr.shape[-1]),
-        dtype=jnp.int32,
+        dtype=agent.policies.policy_arr.dtype,
     )
 
     carry = {
@@ -401,7 +425,12 @@ def _init_windowed_carry(
 def _init_non_windowed_carry(
     agent: Agent, observation_0: list[Array], env_state: Any, rng_key: Array
 ) -> dict[str, Any]:
-    action_0 = -jnp.ones((agent.batch_size, agent.policies.policy_arr.shape[-1]), dtype=jnp.int32)
+    # Match the policy table's integer dtype (int64 under `jax_enable_x64`), which is
+    # what `agent.sample_action` returns, so the scan carry keeps a stable type.
+    action_0 = -jnp.ones(
+        (agent.batch_size, agent.policies.policy_arr.shape[-1]),
+        dtype=agent.policies.policy_arr.dtype,
+    )
     qs_0 = jtu.tree_map(lambda x: jnp.expand_dims(x, -2), agent.D)
     return {
         "qs": qs_0,

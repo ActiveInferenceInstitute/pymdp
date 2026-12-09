@@ -3,6 +3,9 @@
 
 """Unit tests for the jittable rollout loop."""
 
+import subprocess
+import sys
+import textwrap
 import unittest
 import warnings
 
@@ -158,6 +161,19 @@ class TestRolloutFunction(unittest.TestCase):
             qs_prev_k = jtu.tree_map(lambda x: x[:, history_len - k :, ...], qs)
             actions_k = action_hist[:, history_len - k : history_len - 1, :]
 
+            # Give inference the complete unpadded history, while each new
+            # observation/transition contributes to the concentrations once.
+            fill = 0 if agent.categorical_obs else -1
+            learning_obs_k = jtu.tree_map(
+                lambda x: jnp.concatenate(
+                    (jnp.full_like(x[:, :-1], fill), x[:, -1:]), axis=1
+                ),
+                obs_k,
+            )
+            learning_actions_k = jnp.concatenate(
+                (jnp.full_like(actions_k[:, :-1], -1), actions_k[:, -1:]), axis=1
+            )
+
             if is_sequence_method:
                 past_actions_k = actions_k if k > 1 else None
                 updated_agent, action_next, qs_k, xtra = infer_and_plan(
@@ -169,8 +185,8 @@ class TestRolloutFunction(unittest.TestCase):
                     policy_search=default_policy_search,
                     past_actions=past_actions_k,
                     empirical_prior=empirical_prior,
-                    learning_observations=obs_k,
-                    learning_actions=past_actions_k,
+                    learning_observations=learning_obs_k,
+                    learning_actions=learning_actions_k if k > 1 else None,
                 )
                 qs = jtu.tree_map(
                     lambda prev, new: prev.at[:, history_len - k :, ...].set(new),
@@ -200,8 +216,8 @@ class TestRolloutFunction(unittest.TestCase):
                     action,
                     keys[1],
                     policy_search=default_policy_search,
-                    learning_observations=obs_k,
-                    learning_actions=actions_k,
+                    learning_observations=learning_obs_k,
+                    learning_actions=learning_actions_k,
                     learning_beliefs=qs_prev_k,
                 )
                 qs_latest = jtu.tree_map(lambda x: x[:, -1, ...], qs_k)
@@ -395,6 +411,43 @@ class TestRolloutFunction(unittest.TestCase):
 
         final_pB = np.asarray(last["agent"].pB[0])
         self.assertFalse(np.allclose(final_pB, initial["pB"][0]))
+
+    def test_windowed_online_learning_counts_each_observation_and_transition_once(self):
+        num_steps = 5
+        for algo, categorical_obs in (
+            ("mmp", False), ("vmp", True), ("ovf", True), ("exact", False)
+        ):
+            with self.subTest(inference_algo=algo, categorical_obs=categorical_obs):
+                agent = Agent(
+                    A=[jnp.full((2, 1), 0.5)],
+                    B=[jnp.ones((1, 1, 1))],
+                    pA=[jnp.ones((2, 1))],
+                    pB=[jnp.ones((1, 1, 1))],
+                    learn_A=True,
+                    learn_B=True,
+                    inference_algo=algo,
+                    inference_horizon=3,
+                    categorical_obs=categorical_obs,
+                )
+                env = PymdpEnv(
+                    A_dependencies=[[0]],
+                    B_dependencies=[[0]],
+                    categorical_obs=categorical_obs,
+                )
+                env_params = {
+                    "A": [jnp.array([[[1.0], [0.0]]])],
+                    "B": [jnp.ones((1, 1, 1, 1))],
+                    "D": [jnp.ones((1, 1))],
+                }
+
+                _, info = rollout(agent, env, num_steps, jr.PRNGKey(0), env_params=env_params)
+
+                # The single state and action give a unit sufficient statistic
+                # per observed transition, and the first frame has no predecessor.
+                steps = np.arange(num_steps + 1)
+                np.testing.assert_array_equal(info["pA"][0][0, :, 0, 0], 2 + steps)
+                np.testing.assert_array_equal(info["pA"][0][0, :, 1, 0], np.ones_like(steps))
+                np.testing.assert_array_equal(info["pB"][0][0, :, 0, 0, 0], 1 + steps)
 
     def test_online_learning_updates_B_for_sequence_inference(self):
         num_steps = 4
@@ -882,7 +935,7 @@ class TestRolloutFunction(unittest.TestCase):
         toggle_B = [np.zeros((num_states[0], num_states[0], num_controls[0]), dtype=np.float32)]
         toggle_B[0][:, :, 0] = np.array([[0.0, 1.0], [1.0, 0.0]], dtype=np.float32)
         initial_state = [np.array([1.0, 0.0], dtype=np.float32)]
-        prior_pB = [np.ones_like(toggle_B[0])]
+        prior_pB = [np.where(toggle_B[0] > 0, 1.0, 0.0)]
 
         def _broadcast(arr_list):
             return [
@@ -920,7 +973,7 @@ class TestRolloutFunction(unittest.TestCase):
         self.assertEqual(qs.shape[1], num_steps + 1)
 
         counts = jnp.einsum("bti,btj->ij", qs[:, 1:, :], qs[:, :-1, :])
-        expected_pB = prior_pB[0] + counts[..., None]
+        expected_pB = prior_pB[0] + np.where(toggle_B[0] > 0, counts[..., None], 0.0)
         expected_B = expected_pB / expected_pB.sum(axis=0, keepdims=True)
 
         learned_pB = last["agent"].pB[0][0]
@@ -928,6 +981,25 @@ class TestRolloutFunction(unittest.TestCase):
 
         self.assertTrue(jnp.allclose(learned_pB, expected_pB, atol=1e-5))
         self.assertTrue(jnp.allclose(learned_B, expected_B, atol=1e-5))
+
+    def test_rollout_does_not_pass_float_indices_to_one_hot(self):
+        """`PymdpEnv` samples indices as floats; JAX has deprecated float input
+        to `jax.nn.one_hot`, so pymdp must cast before encoding observations
+        (state inference and A-learning both encode them)."""
+        env = TMaze()
+        self.assertFalse(jnp.issubdtype(env.reset(jr.PRNGKey(0))[0][0].dtype, jnp.integer))
+        agent = Agent(
+            env.A, env.B,
+            A_dependencies=env.A_dependencies, B_dependencies=env.B_dependencies,
+            pA=[a * 10 + 1 for a in env.A], learn_A=True,
+        )
+        with warnings.catch_warnings():
+            warnings.filterwarnings(
+                "error",
+                message="jax.nn.one_hot input should be integer-typed",
+                category=DeprecationWarning,
+            )
+            rollout(agent, env, num_timesteps=3, rng_key=jr.PRNGKey(1))
 
 
 class TestHorizonOneRolloutContracts(unittest.TestCase):
@@ -1074,6 +1146,54 @@ class TestHorizonOneRolloutContracts(unittest.TestCase):
                     np.testing.assert_allclose(
                         last["agent"].pB[0][0, ..., 0], 2.0 + expected_joint, atol=2e-5
                     )
+
+
+    def test_rollout_runs_under_x64_with_learning(self):
+        """`rollout` keeps a type-stable carry when `jax_enable_x64` is on.
+
+        Under x64 the policy table is int64, but the initial action carry was
+        hardcoded int32, so every rollout failed in `lax.scan`. Learning also
+        promoted the float32 tensors built by `CueChainingEnv` to float64, which
+        broke `lax.cond` in B-learning and the scan carry in A-learning.
+
+        Runs in a fresh subprocess since x64 is process-global config.
+        """
+        script = textwrap.dedent(
+            """
+            import jax
+            jax.config.update("jax_enable_x64", True)
+            import jax.numpy as jnp, jax.random as jr
+            from pymdp.agent import Agent
+            from pymdp.envs import rollout, TMaze
+            from pymdp.envs.cue_chaining import CueChainingEnv
+
+            env = TMaze()
+            agent = Agent(env.A, env.B, A_dependencies=env.A_dependencies,
+                          B_dependencies=env.B_dependencies)
+            rollout(agent, env, num_timesteps=3, rng_key=jr.PRNGKey(0))
+
+            env = CueChainingEnv()
+            assert env.B[0].dtype == jnp.float32
+            agent = Agent(
+                env.A, env.B,
+                A_dependencies=env.A_dependencies, B_dependencies=env.B_dependencies,
+                pA=[jnp.ones(a.shape) for a in env.A],  # float64 under x64
+                pB=[b * 10 + 1 for b in env.B],          # float32
+                learn_A=True, learn_B=True,
+            )
+            last, _ = rollout(agent, env, num_timesteps=3, rng_key=jr.PRNGKey(0))
+            learned = last["agent"]
+            assert learned.A[0].dtype == jnp.float32 and learned.B[0].dtype == jnp.float32
+            assert learned.pA[0].dtype == jnp.float64 and learned.pB[0].dtype == jnp.float32
+            assert not jnp.allclose(learned.pB[0], agent.pB[0])
+            print("OK")
+            """
+        )
+        result = subprocess.run(
+            [sys.executable, "-c", script], capture_output=True, text=True, timeout=300,
+        )
+        self.assertEqual(result.returncode, 0, f"stdout: {result.stdout}\nstderr: {result.stderr}")
+        self.assertIn("OK", result.stdout)
 
 
 if __name__ == "__main__":

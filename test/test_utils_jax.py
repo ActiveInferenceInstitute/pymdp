@@ -17,6 +17,22 @@ from jax import jit, grad
 from pymdp import utils as jax_utils
 from pymdp.legacy import utils as legacy_utils
 
+
+class TestNormDistZeroMass(unittest.TestCase):
+    def test_zero_mass_columns_become_uniform(self):
+        result = jax_utils.norm_dist(jnp.array([[0.0, 1.0], [0.0, 0.0]]))
+        self.assertTrue(np.allclose(result, jnp.array([[0.5, 1.0], [0.5, 0.0]])))
+
+    def test_nonzero_columns_remain_normalized(self):
+        result = jax_utils.norm_dist(jnp.array([[1.0, 2.0], [3.0, 2.0]]))
+        self.assertTrue(np.allclose(result.sum(axis=0), jnp.ones(2)))
+
+    def test_numpy_array_input_preserves_type(self):
+        arr = np.array([[0.0, 1.0], [0.0, 0.0]])
+        result = jax_utils.norm_dist(arr)
+        self.assertIsInstance(result, np.ndarray)
+        np.testing.assert_allclose(result, np.array([[0.5, 1.0], [0.5, 0.0]]))
+
 class TestUtils(unittest.TestCase):
 
     def test_random_factorized_categorical(self):
@@ -278,6 +294,15 @@ class TestUtils(unittest.TestCase):
                 # summing over future states should yield ones for each (current state, action) pair
                 marginal = factor_np.sum(axis=0)
                 self.assertTrue(np.allclose(marginal, np.ones_like(marginal)))
+
+
+    def test_index_to_onehot_accepts_float_indices(self):
+        """Float indices (as emitted by `PymdpEnv`) encode like integer ones,
+        and the `-1` padding used by `rollout` still encodes to zeros."""
+        ints = jnp.array([0, 2, -1])
+        expected = jnp.array([[1.0, 0.0, 0.0], [0.0, 0.0, 1.0], [0.0, 0.0, 0.0]])
+        self.assertTrue(jnp.array_equal(jax_utils.index_to_onehot(ints, 3), expected))
+        self.assertTrue(jnp.array_equal(jax_utils.index_to_onehot(ints.astype(jnp.float32), 3), expected))
 
 
 if __name__ == "__main__":
