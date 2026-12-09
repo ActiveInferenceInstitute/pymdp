@@ -24,6 +24,87 @@ from equinox import Module, EquinoxRuntimeError
 
 class TestAgentJax(unittest.TestCase):
 
+    def test_masked_inference_does_not_mutate_A(self):
+        A = [jnp.eye(2)]
+        B = [jnp.stack([jnp.eye(2), jnp.eye(2)], axis=-1)]
+        agent = Agent(A, B, categorical_obs=True)
+        before = agent.A[0].copy()
+
+        agent.infer_states(
+            [jnp.array([[1.0, 0.0]])],
+            agent.D,
+            mask=[jnp.array([0.0])],
+        )
+
+        np.testing.assert_allclose(agent.A[0], before)
+
+    def test_agent_rejects_invalid_sampling_configuration(self):
+        A = [jnp.eye(2)]
+        B = [jnp.stack([jnp.eye(2), jnp.eye(2)], axis=-1)]
+
+        with self.assertRaises(ValueError):
+            Agent(A, B, sampling_mode="invalid")
+        with self.assertRaises(ValueError):
+            Agent(A, B, action_selection="invalid")
+
+    def test_agent_accepts_canonical_action_dependencies_with_marginal_sampling(self):
+        A = [jnp.eye(2)]
+        B = [jnp.stack([jnp.eye(2), jnp.eye(2)], axis=-1)]
+
+        agent = Agent(
+            A,
+            B,
+            B_action_dependencies=[[0]],
+            num_controls=[2],
+            sampling_mode="marginal",
+        )
+        self.assertEqual(agent.sampling_mode, "marginal")
+
+    def test_agent_warns_on_marginal_sampling_with_complex_actions(self):
+        """The source branch's rejection was superseded by the warning contract (#451).
+
+        `fix/redteam-hardening` merged upstream main and dropped its
+        `ValueError` together with this test's predecessor; the constructor now
+        reports the incompatible request and honours the requested mode.
+        """
+        num_obs = [2, 2]
+        num_states = [2, 2]
+        num_controls = [2, 2]
+        A_dependencies = [[0], [1]]
+        B_dependencies = [[0, 1], [1]]
+        # Factor 0 depends on actions from factors 0 and 1; factor 1 on its own.
+        B_action_dependencies = [[0, 1], [1]]
+
+        A = utils.random_A_array(
+            jr.PRNGKey(0), num_obs, num_states, A_dependencies=A_dependencies
+        )
+        B = utils.random_B_array(
+            jr.PRNGKey(1),
+            num_states,
+            num_controls,
+            B_dependencies=B_dependencies,
+            B_action_dependencies=B_action_dependencies,
+        )
+
+        with self.assertWarns(UserWarning):
+            agent = Agent(
+                A,
+                B,
+                A_dependencies=A_dependencies,
+                B_dependencies=B_dependencies,
+                B_action_dependencies=B_action_dependencies,
+                num_controls=num_controls,
+                sampling_mode="marginal",
+            )
+        self.assertEqual(agent.sampling_mode, "marginal")
+
+    def test_agent_rejects_unimplemented_learning_flags(self):
+        A = [jnp.eye(2)]
+        B = [jnp.stack([jnp.eye(2), jnp.eye(2)], axis=-1)]
+
+        with self.assertRaises(NotImplementedError):
+            Agent(A, B, learn_D=True)
+
     def test_no_desired_batch_no_batched_input_construction(self):
         """
         Tests for the case where the user wants no batch size, and they pass in tensors with no batch size
@@ -426,6 +507,34 @@ class TestAgentJax(unittest.TestCase):
             validation_qs = nn.softmax(compute_log_likelihood_single_modality(all_obs[id_to_check], all_A[id_to_check]))
             self.assertTrue(jnp.allclose(validation_qs, all_qs[id_to_check]))
 
+    def test_infer_states_requires_batch_axis_on_observations(self):
+        """Observations without the leading batch axis get an error naming the modality and the expected shape."""
+        A = utils.random_A_array(jr.PRNGKey(0), [3, 2], [2])
+        B = utils.random_B_array(jr.PRNGKey(1), [2], [2])
+        agent = Agent(A, B)
+        agent_cat = Agent(A, B, categorical_obs=True)
+
+        # the documented formats, with the batch axis (and optionally a time axis)
+        for obs in ([jnp.array([0]), jnp.array([1])], [jnp.array([[2, 0]]), jnp.array([[1, 1]])]):
+            self.assertEqual(agent.infer_states(obs, agent.D)[0].shape, (1, 1, 2))
+        for obs in (
+            [jnp.array([[0.7, 0.2, 0.1]]), jnp.array([[0.5, 0.5]])],
+            [jnp.array([[[0.7, 0.2, 0.1]]]), jnp.array([[[0.5, 0.5]]])],
+        ):
+            self.assertEqual(agent_cat.infer_states(obs, agent_cat.D)[0].shape, (1, 1, 2))
+
+        with self.assertRaisesRegex(ValueError, r"observations\[0\]` has shape \(\), expected \(1,\)"):
+            agent.infer_states([0, 1], agent.D)
+        with self.assertRaisesRegex(ValueError, r"observations\[1\]` has shape \(2,\), expected \(1,\)"):
+            agent.infer_states([jnp.array([0]), jnp.array([1, 0])], agent.D)
+        with self.assertRaisesRegex(ValueError, r"observations\[0\]` has shape \(3,\), expected \(1, 3\)"):
+            agent_cat.infer_states([jnp.array([0.7, 0.2, 0.1]), jnp.array([0.5, 0.5])], agent_cat.D)
+
+        # a batch size equal to num_obs[0] must not let an unbatched categorical vector through
+        agent_cat3 = Agent(A, B, batch_size=3, categorical_obs=True)
+        with self.assertRaisesRegex(ValueError, r"observations\[0\]` has shape \(3,\), expected \(3, 3\)"):
+            agent_cat3.infer_states([jnp.array([0.7, 0.2, 0.1]), jnp.array([0.5, 0.5])], agent_cat3.D)
+
     def test_agent_complex_action(self):
         """
         Test that an instance of the `Agent` class can be initialized and run with complex action dependency
@@ -673,6 +782,50 @@ class TestAgentJax(unittest.TestCase):
 
         with self.assertRaises(AssertionError):
             Agent(A=A, B=B, learn_A=True)
+
+    def test_agent_with_B_learning_requires_pB(self):
+        """learn_B=True without pB is rejected when the agent is built, not during learning."""
+        A = utils.random_A_array(jr.PRNGKey(0), [3], [3])
+        B = utils.random_B_array(jr.PRNGKey(1), [3], [2])
+
+        with self.assertRaisesRegex(ValueError, "pB is required for B learning"):
+            Agent(A=A, B=B, learn_B=True)
+
+    def test_custom_policies_are_checked_against_num_controls(self):
+        """Custom policies need one action per factor and timestep, each within that factor's num_controls."""
+        A = [jnp.eye(3)]
+        B = [jnp.stack([jnp.eye(3), jnp.roll(jnp.eye(3), 1, 0)], -1)]  # one factor with 2 actions
+
+        bad_policies = {
+            "action out of range": jnp.array([[[0]], [[1]], [[7]]]),
+            "negative action": jnp.array([[[0]], [[-1]]]),
+            "too many factors": jnp.array([[[0, 0]], [[1, 0]]]),
+            "no timestep axis": jnp.array([[0], [1]]),
+        }
+        for name, policies in bad_policies.items():
+            with self.subTest(name), self.assertRaisesRegex(ValueError, "policies"):
+                Agent(A, B, policies=policies)
+
+        agent = Agent(A, B, policies=jnp.array([[[0]], [[1]]]))
+        self.assertEqual(agent.policies.num_policies, 2)
+
+        # the check only reads static shapes, so building under jit still works
+        policies_tup = (((0,),), ((1,),))
+        agent = jit(lambda A, B: Agent(A, B, policies=policies_tup))(A, B)
+        self.assertEqual(agent.policies.num_policies, 2)
+
+    def test_b_action_dependencies_are_checked_against_num_controls(self):
+        """B's action axes must match num_controls for the factors in B_action_dependencies."""
+        A = utils.random_A_array(jr.PRNGKey(0), [3], [3])
+        # trailing action axes (3, 2): control factor 0 has 3 levels, control factor 1 has 2
+        B = utils.random_B_array(jr.PRNGKey(1), [3], [3, 2], B_action_dependencies=[[0, 1]])
+
+        for num_controls in ([2, 3], [2, 2]):
+            with self.subTest(num_controls=num_controls), self.assertRaisesRegex(ValueError, r"B\[0\]"):
+                Agent(A, B, B_action_dependencies=[[0, 1]], num_controls=num_controls)
+
+        agent = Agent(A, B, B_action_dependencies=[[0, 1]], num_controls=[3, 2])
+        self.assertEqual(agent.num_controls, [6])
 
     def test_agent_construction_jittable(self):
         """
@@ -1549,6 +1702,68 @@ class TestAgentOwnershipAndShapeContracts(unittest.TestCase):
                     np.testing.assert_allclose(
                         updated.pB[0][0, ..., 0], 2.0 + joint, atol=1e-6
                     )
+class TestAgentParameterBatching(unittest.TestCase):
+    """`C`, `D`, `pA` and `pB` are batched by their own shapes, not by how `A`/`B` were given."""
+
+    batch_size = 3
+
+    def setUp(self):
+        bs = self.batch_size
+        self.A = utils.random_A_array(jr.PRNGKey(0), [4], [2])
+        self.B = utils.random_B_array(jr.PRNGKey(1), [2], [2])
+        self.C = [jnp.arange(4.0)]
+        self.D = [jnp.array([0.9, 0.1])]
+        self.pA = [a * 10 + 1 for a in self.A]
+        self.pB = [b * 10 + 1 for b in self.B]
+        self.batched = lambda xs: [jnp.broadcast_to(x, (bs,) + x.shape) for x in xs]
+        self.batch_one = lambda xs: [x[None] for x in xs]
+        self.obs = [jnp.zeros((bs, 1), dtype=jnp.int32)]
+
+    def _q_pi(self, agent):
+        qs = agent.infer_states(self.obs, agent.D)
+        return agent.infer_policies(qs)[0]
+
+    def test_mixed_batching_matches_fully_batched_agent(self):
+        b = self.batched
+        reference = Agent(
+            b(self.A), b(self.B), C=b(self.C), D=b(self.D), pA=b(self.pA), pB=b(self.pB),
+            batch_size=self.batch_size,
+        )
+        variants = {
+            "A/B unbatched, C/D/pA/pB batched": dict(
+                A=self.A, B=self.B, C=b(self.C), D=b(self.D), pA=b(self.pA), pB=b(self.pB)
+            ),
+            "A/B with batch axis of 1, C/D/pA/pB unbatched": dict(
+                A=self.batch_one(self.A), B=self.batch_one(self.B),
+                C=self.C, D=self.D, pA=self.pA, pB=self.pB,
+            ),
+            "A/B batched, C/D/pA/pB unbatched": dict(
+                A=b(self.A), B=b(self.B), C=self.C, D=self.D, pA=self.pA, pB=self.pB
+            ),
+        }
+        for name, kwargs in variants.items():
+            with self.subTest(name):
+                agent = Agent(batch_size=self.batch_size, **kwargs)
+                for field in ("A", "B", "C", "D", "pA", "pB"):
+                    self.assertEqual(
+                        [x.shape for x in getattr(agent, field)],
+                        [x.shape for x in getattr(reference, field)],
+                        field,
+                    )
+                self.assertTrue(jnp.allclose(self._q_pi(agent), self._q_pi(reference)))
+
+    def test_time_indexed_preferences_with_batched_A(self):
+        """An unbatched `(policy_len, num_obs)` C stays time-indexed next to batched A."""
+        C_t = [jnp.stack([jnp.arange(4.0), -jnp.arange(4.0)])]
+        b = self.batched
+        unbatched_A = Agent(self.A, self.B, C=C_t, batch_size=self.batch_size, policy_len=2)
+        batched_A = Agent(b(self.A), b(self.B), C=C_t, batch_size=self.batch_size, policy_len=2)
+        self.assertEqual(batched_A.C[0].shape, (self.batch_size, 2, 4))
+        self.assertTrue(jnp.allclose(self._q_pi(batched_A), self._q_pi(unbatched_A)))
+
+    def test_batch_size_mismatch_in_C_is_reported(self):
+        with self.assertRaisesRegex(ValueError, r"C\[0\]"):
+            Agent(self.A, self.B, C=[jnp.ones((2, 2, 4))], batch_size=self.batch_size)
 
 
 if __name__ == "__main__":

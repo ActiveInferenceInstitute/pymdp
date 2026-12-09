@@ -7,8 +7,10 @@ import itertools
 import warnings
 import jax.numpy as jnp
 import jax.tree_util as jtu
+from jax.experimental import sparse
 from jax import nn, vmap
 from pymdp import inference, control, learning, utils
+from pymdp.maths import _to_dense_if_sparse
 from pymdp.distribution import Distribution, get_dependencies
 from equinox import Module, field, tree_at
 
@@ -17,38 +19,111 @@ from jaxtyping import Array
 from functools import partial
 from jax import lax
 
+
+def _broadcast_batch_axis(x: Array, event_ndim: int, batch_size: int, name: str) -> Array:
+    """Give `x` a leading `(batch_size,)` axis, judged from its own rank.
+
+    An array with `event_ndim` dimensions is shared across the batch; one with an
+    extra leading axis of size 1 is broadcast; one whose leading axis already
+    equals `batch_size` is kept.
+    """
+    if x.ndim == event_ndim:
+        return jnp.broadcast_to(x, (batch_size,) + x.shape)
+    if x.ndim == event_ndim + 1:
+        if x.shape[0] == batch_size:
+            return x
+        if x.shape[0] == 1:
+            return jnp.broadcast_to(x, (batch_size,) + x.shape[1:])
+        raise ValueError(
+            f"Batch size {batch_size} does not match the first dimension of {name} with shape {x.shape}"
+        )
+    raise ValueError(
+        f"{name} has shape {x.shape}; expected {event_ndim} dimensions, "
+        f"or {event_ndim + 1} with a leading batch axis"
+    )
+
+
+def _preference_event_ndim(c_m: Array, batch_size: int) -> int:
+    """Number of non-batch axes of one modality's preferences `C[m]`.
+
+    `C[m]` is `(num_obs,)` or time-indexed `(policy_len, num_obs)`, optionally with
+    a leading batch axis. Only a 2-D `C[m]` is ambiguous: its leading size is a
+    batch axis when it is 1 or `batch_size`, and time otherwise. When that size
+    also equals `policy_len`, a leading batch axis wins; callers must use rank
+    three to express batched temporal preferences.
+    """
+    if c_m.ndim != 2:
+        return 1 if c_m.ndim <= 1 else 2
+    return 1 if c_m.shape[0] in (1, batch_size) else 2
+def _match_stored_dtypes(
+    updated: list[Array | None], stored: list[Array | None] | None
+) -> list[Array | None]:
+    """Cast learned parameters back to the floating dtypes the Agent stores.
+
+    Learning updates can promote, e.g. float32 `A`/`B` (as built by
+    `CueChainingEnv`) combined with float64 beliefs or Dirichlet counts under
+    `jax_enable_x64`. The Agent is carried through `lax.cond` and `lax.scan`
+    (see `rollout`), both of which need its leaves to keep their types. Integer
+    or missing stored values are left alone so counts are never truncated.
+    """
+    if stored is None:
+        return updated
+    return [
+        new if (new is None or old is None or not jnp.issubdtype(old.dtype, jnp.inexact))
+        else new.astype(old.dtype)
+        for new, old in zip(updated, stored)
+    ]
+
+
 class Agent(Module):
     """
     The Agent class, the highest-level API that wraps together processes for action, perception, and learning under active inference.
 
     Examples
     --------
-    A single timestep of active inference:
+    A single timestep of active inference, against a `PymdpEnv` built from the same `A`, `B` and `D`.
+    Observations, beliefs and actions carry a leading `batch_size` axis (1 by default), so the unbatched
+    environment is `vmap`-ed over it:
 
-        from jax import random as jr
+        from jax import random as jr, vmap
+        from pymdp import utils
+        from pymdp.agent import Agent
+        from pymdp.envs.env import make
 
-        my_agent = Agent(A=A, B=B, C=C, <more_params>)
-        observation = env.step(initial_action)
+        key_A, key_B, key_reset, key_action, key_step = jr.split(jr.PRNGKey(0), 5)
+        A = utils.random_A_array(key_A, [3], [2])
+        B = utils.random_B_array(key_B, [2], [2])
+        D = utils.list_array_uniform([[2]])
+
+        my_agent = Agent(A=A, B=B, D=D)
+        env, _ = make(A=A, B=B, D=D)
+
+        observation, env_state = vmap(env.reset)(jr.split(key_reset, my_agent.batch_size))
         qs = my_agent.infer_states(observation, empirical_prior=my_agent.D)
         q_pi, neg_efe = my_agent.infer_policies(qs)
-        keys = jr.split(rng_key, my_agent.batch_size + 1)
+        keys = jr.split(key_action, my_agent.batch_size + 1)
         next_action = my_agent.sample_action(q_pi, rng_key=keys[1:])
-        next_observation = env.step(next_action)
+        step_keys = jr.split(key_step, my_agent.batch_size)
+        next_observation, env_state = vmap(env.step)(step_keys, env_state, next_action)
 
-    This represents one timestep of an active inference process. Wrapping this step in a loop with an `Env()` class that returns
-    observations and takes actions as inputs, would entail a dynamic agent-environment interaction.
+    This represents one timestep of an active inference process. `pymdp.envs.rollout.rollout` repeats this step
+    in a compiled loop for a full agent-environment interaction.
 
     Observation Formats
     -------------------
     Observations can be provided in two formats:
 
     1. **Discrete observations** (default, categorical_obs=False):
-       Each `observations[m]` is an integer observation index for modality `m`.
+       Each `observations[m]` is an integer array of shape `(batch_size,)`
+       holding one observation index per batch element for modality `m`.
        These are converted to one-hot vectors internally.
 
     2. **Categorical observations** (categorical_obs=True):
-       Each `observations[m]` is a probability vector over observations for
-       modality `m`.
+       Each `observations[m]` is an array of shape `(batch_size, num_obs[m])`
+       holding one probability vector over observations per batch element.
+
+    Either format may also carry a time axis after the batch axis, e.g.
+    `(batch_size, T)` for a history of discrete observations.
 
     Advanced preprocessing
     ----------------------
@@ -178,11 +253,27 @@ class Agent(Module):
         learn_D: bool = False,
         learn_E: bool = False,
     ) -> None:
+        if action_selection not in {"deterministic", "stochastic"}:
+            raise ValueError(
+                "`action_selection` must be either 'deterministic' or 'stochastic'"
+            )
+        if sampling_mode not in {"full", "marginal"}:
+            raise ValueError("`sampling_mode` must be either 'full' or 'marginal'")
+
         if B_action_dependencies is not None:
-            assert num_controls is not None, "Please specify num_controls if you're also using complex action dependencies"
+            is_canonical = B_action_dependencies == [[f] for f in range(len(B))]
+            if not is_canonical:
+                assert num_controls is not None, "Please specify num_controls if you're also using complex action dependencies"
 
         if learn_A:
             assert pA is not None, "pA is required for A learning"
+
+        if learn_B and pB is None:
+            raise ValueError("pB is required for B learning")
+        if learn_C or learn_D or learn_E:
+            raise NotImplementedError(
+                "Modern Agent learning currently supports only learn_A and learn_B"
+            )
 
         # extract high level variables
         self.num_modalities = len(A)
@@ -217,11 +308,16 @@ class Agent(Module):
 
         self.batch_size = batch_size
 
+        # policies built below from `num_controls` are valid by construction; user-supplied ones are checked
+        custom_policies = policies is not None
+
         # flatten B action dims for multiple action dependencies
         self.action_maps = None
+        # canonical or empty dependencies don't require flattening
+        is_canonical = self.B_action_dependencies == [[f] for f in range(self.num_factors)]
         if (
-            policies is None and B_action_dependencies is not None
-        ):  # note, this only works when B_action_dependencies is not the trivial case of [[0], [1], ...., [num_factors-1]]
+            policies is None and self.B_action_dependencies is not None and not is_canonical
+        ):
             policies_multi_tup = control._construct_policies_tuple(
                 self.num_controls_multi,
                 self.num_controls_multi,
@@ -263,32 +359,60 @@ class Agent(Module):
             if a_m.ndim > (len(a_m_state_factors) + 1): # this indicates there's a leading batch dimension
                 if a_m.shape[0] == 1 and batch_size > 1:
                     A[m] = jnp.broadcast_to(a_m, (batch_size,) + a_m.shape[1:])
-                    if pA is not None:
-                        pA[m] = jnp.broadcast_to(pA[m], (batch_size,) + a_m.shape[1:])
                 elif a_m.shape[0] != batch_size:
                     raise ValueError(
                         f"Batch size {batch_size} does not match the first dimension of A[{m}] with shape {a_m.shape}"
                     )
             elif a_m.ndim == (len(a_m_state_factors) + 1):  # this indicates no leading batch dimension
                 A[m] = jnp.broadcast_to(a_m, (batch_size,) + a_m.shape)
-                if pA is not None:
-                    pA[m] = jnp.broadcast_to(pA[m], (batch_size,) + a_m.shape)
-        
+
         for f, b_f in enumerate(B):
             b_f_state_factors = tuple([self.num_states[f] for f in self.B_dependencies[f]])
             if b_f.ndim > (len(b_f_state_factors) + 2):  # this indicates there's a leading batch dimension
                 if b_f.shape[0] == 1 and batch_size > 1:
                     B[f] = jnp.broadcast_to(b_f, (batch_size,) + b_f.shape[1:])
-                    if pB is not None:
-                        pB[f] = jnp.broadcast_to(pB[f], (batch_size,) + b_f.shape[1:])
                 elif b_f.shape[0] != batch_size:
                     raise ValueError(
                         f"Batch size {batch_size} does not match the first dimension of B[{f}] with shape {b_f.shape}"
                     )
             elif b_f.ndim == (len(b_f_state_factors) + 2):  # this indicates no leading batch dimension
-                B[f] = jnp.broadcast_to(b_f, (batch_size,) + b_f.shape)
-                if pB is not None:
-                    pB[f] = jnp.broadcast_to(pB[f], (batch_size,) + b_f.shape)
+                if isinstance(b_f, sparse.BCOO):
+                    if batch_size > 1:
+                        raise ValueError(
+                            "Batched Agent with batch_size > 1 requires explicit "
+                            "batch dimension for sparse BCOO tensors."
+                        )
+                    B[f] = sparse.BCOO(
+                        (b_f.data[jnp.newaxis], b_f.indices[jnp.newaxis]),
+                        shape=(batch_size,) + b_f.shape,
+                    )
+                else:
+                    B[f] = jnp.broadcast_to(b_f, (batch_size,) + b_f.shape)
+
+        # pA, pB, C and D are batched according to their own shapes, so e.g. a single
+        # shared C or D can be combined with batched A/B (and vice versa).
+        if pA is not None:
+            pA = [
+                _broadcast_batch_axis(pa_m, len(self.A_dependencies[m]) + 1, batch_size, f"pA[{m}]")
+                for m, pa_m in enumerate(pA)
+            ]
+        if pB is not None:
+            pB = [
+                _broadcast_batch_axis(pb_f, len(self.B_dependencies[f]) + 2, batch_size, f"pB[{f}]")
+                for f, pb_f in enumerate(pB)
+            ]
+        if C is not None:
+            C = [
+                _broadcast_batch_axis(
+                    c_m,
+                    _preference_event_ndim(c_m, batch_size),
+                    batch_size,
+                    f"C[{m}]",
+                )
+                for m, c_m in enumerate(C)
+            ]
+        if D is not None:
+            D = [_broadcast_batch_axis(d_f, 1, batch_size, f"D[{f}]") for f, d_f in enumerate(D)]
 
         # now that shapes of A/B have been made consistent and have (batch_size,)-sized leading dimension applied, we can infer num_obs from the first dimension of A
         self.num_obs = [a_m.shape[1] for a_m in A] # dimensions of observations for each modality
@@ -476,6 +600,8 @@ class Agent(Module):
 
         # validate model
         self._validate()
+        if custom_policies:
+            self._validate_policies()
 
     @property
     def unique_multiactions(self) -> Array:
@@ -530,9 +656,6 @@ class Agent(Module):
             If structurally absent (`None`), A learning still proceeds without
             tracing smoothing or B updates.
         beliefs_B: list[Array] | None, optional
-            Optional transition-learning belief sequence. If `None`, use
-            `beliefs_A`. A longer B sequence can retain previous-frame context;
-            smoothed A marginals then use only the observation-aligned suffix.
         lr_pA: float, default=1.0
             Learning-rate multiplier for `A` updates.
         lr_pB: float, default=1.0
@@ -692,8 +815,10 @@ class Agent(Module):
                 lr=lr,
             )
             
+            E_qA = _match_stored_dtypes(E_qA, self.A)
+            qA = _match_stored_dtypes(qA, self.pA)
             agent = tree_at(lambda x: (x.A, x.pA), agent, (E_qA, qA))
-            
+
         if self.learn_B and has_transition_context:
             update_B = partial(learning.update_state_transition_dirichlet, num_controls=self.num_controls)
             lrB = jnp.broadcast_to(lr_pB, (self.batch_size,))
@@ -706,10 +831,13 @@ class Agent(Module):
                     actions_Tm1,   # time-aligned actions
                     lr=lrB
                 )
-                return qB, E_qB
+                # Must match `skip_B_step`'s dtypes for `lax.cond`.
+                return _match_stored_dtypes(qB, self.pB), _match_stored_dtypes(E_qB, self.B)
 
             def skip_B_step(_: Any) -> tuple[list[Array], list[Array]]:
-                return self.pB, self.B
+                dense_B = [jnp.asarray(_to_dense_if_sparse(b)) for b in self.B]
+                dense_pB = [jnp.asarray(_to_dense_if_sparse(pb)) for pb in self.pB] if self.pB is not None else self.pB
+                return dense_pB, dense_B
 
             qB, E_qB = lax.cond(can_update_B, update_B_step, skip_B_step, operand=None)
 
@@ -728,20 +856,21 @@ class Agent(Module):
 
         return agent
 
-    def process_obs(self, observations: list[Array] | list[int]) -> list[Array]:
+    def process_obs(self, observations: list[Array]) -> list[Array]:
         """
         Preprocess observations into the distributional format expected by the inference routines.
 
         Parameters
         ----------
-        observations: list[Array] or list[int]
+        observations: list[Array]
             The observation input. Format depends on the default preprocessing:
 
             - If `self.categorical_obs=False` (default): Each entry `observations[m]` is an integer
-              index representing the discrete observation for modality `m`.
+              array of shape `(batch_size,)` (or `(batch_size, T)`) of observation indices for modality `m`.
 
-            - If `self.categorical_obs=True`: Each entry `observations[m]` is a 1D array representing
-              a probability distribution over observations for modality `m`.
+            - If `self.categorical_obs=True`: Each entry `observations[m]` is an array of shape
+              `(batch_size, num_obs[m])` (or `(batch_size, T, num_obs[m])`) of probability
+              distributions over observations for modality `m`.
 
         Returns
         -------
@@ -765,25 +894,26 @@ class Agent(Module):
 
         return self.make_categorical(observations)
 
-    def make_categorical(self, observations: list[Array] | list[int]) -> list[Array]:
+    def make_categorical(self, observations: list[Array]) -> list[Array]:
         """
         Convert discrete index observations into one-hot categorical distributions.
 
         Parameters
         ----------
-        observations: list[Array] or list[int]
-            Each entry `observations[m]` is an integer index for modality `m`.
+        observations: list[Array]
+            Each entry `observations[m]` is an integer array of observation indices for modality `m`,
+            usually of shape `(batch_size,)`.
 
         Returns
         -------
         o_vec: list
             One-hot categorical distributions for each modality.
         """
-        return [nn.one_hot(o, self.num_obs[m]) for m, o in enumerate(observations)]
+        return [utils.index_to_onehot(o, self.num_obs[m]) for m, o in enumerate(observations)]
 
     def infer_states(
         self,
-        observations: list[Array] | list[int],
+        observations: list[Array],
         empirical_prior: list[Array],
         *,
         past_actions: Array | None = None,
@@ -798,13 +928,15 @@ class Agent(Module):
 
         Parameters
         ----------
-        observations: list[Array] | list[int]
-            Observation input in one of two formats:
+        observations: list[Array]
+            Observation input in one of two formats, with a leading batch axis:
 
             - Discrete observations (default): each `observations[m]` is an
-              integer index for modality `m`.
-            - Categorical observations: each `observations[m]` is a probability
-              vector over observations for modality `m`.
+              integer array of shape `(batch_size,)` holding the observation
+              index for modality `m`, or `(batch_size, T)` for a history.
+            - Categorical observations: each `observations[m]` is an array of
+              shape `(batch_size, num_obs[m])` holding a probability vector over
+              observations for modality `m`, or `(batch_size, T, num_obs[m])`.
 
             If `preprocess_fn` is provided, it should map the raw input to
             categorical observations and takes precedence over default handling.
@@ -815,9 +947,8 @@ class Agent(Module):
             of additional dimensions to encode extra conditioning variables like timepoint and policy.
 
         past_actions: Array, optional
-            Action history aligned to time. For single-batch sequence inference
-            this should be shaped `(T-1, num_factors)`. For batched calls it
-            should be shaped `(batch, T-1, num_factors)`.
+            Action history aligned to time, shaped `(batch_size, T-1, num_factors)`
+            (also when `batch_size=1`).
 
         qs_hist: list[Array] or tuple[Array], optional
             History of posterior beliefs over hidden states.
@@ -864,19 +995,28 @@ class Agent(Module):
 
         Examples
         --------
+        With two modalities (3 and 2 possible observations) and the default
+        `batch_size=1`:
+
+        >>> from jax import numpy as jnp, random as jr
+        >>> from pymdp import utils
+        >>> A = utils.random_A_array(jr.PRNGKey(0), [3, 2], [2])
+        >>> B = utils.random_B_array(jr.PRNGKey(1), [2], [2])
+
         Discrete observations:
 
-        >>> obs = [0, 1]  # Modality 0 observed observation 0, modality 1 observed observation 1
-        >>> qs = agent.infer_states(obs, prior)
+        >>> agent = Agent(A, B)
+        >>> obs = [jnp.array([0]), jnp.array([1])]  # modality 0 observed index 0, modality 1 observed index 1
+        >>> qs = agent.infer_states(obs, agent.D)
 
         Categorical observations:
 
+        >>> agent_cat = Agent(A, B, categorical_obs=True)
         >>> obs = [
-        ...     jnp.array([0.7, 0.2, 0.1]),  # Peaked belief distribution for observation 0
-        ...     jnp.array([0.5, 0.5])        # Flat belief distribution for observation 1
+        ...     jnp.array([[0.7, 0.2, 0.1]]),  # peaked distribution over modality 0's observations
+        ...     jnp.array([[0.5, 0.5]]),       # flat distribution over modality 1's observations
         ... ]
-        >>> agent_cat = Agent(..., categorical_obs=True)
-        >>> qs = agent_cat.infer_states(obs, prior)
+        >>> qs = agent_cat.infer_states(obs, agent_cat.D)
         """
 
         if preprocess_fn is None:
@@ -893,7 +1033,26 @@ class Agent(Module):
                 f"`empirical_prior` has {len(empirical_prior)} factor(s), expected {self.num_factors}"
             )
 
-        A = self.A
+        # Observations need the same leading batch axis as `A` for the `vmap` below. Only static shapes are
+        # read, so this is safe under `jit`.
+        if isinstance(o_vec, (list, tuple)):
+            for m, (o_m, A_m) in enumerate(zip(o_vec, self.A)):
+                batch = A_m.shape[0]
+                if jnp.ndim(o_m) >= 2 and jnp.shape(o_m)[0] == batch:
+                    continue
+                if preprocess_fn is not None or self.preprocess_fn is not None:
+                    name, shape, expected = f"`preprocess_fn` output {m}", jnp.shape(o_m), (batch, self.num_obs[m])
+                elif self.categorical_obs:
+                    name, shape, expected = f"`observations[{m}]`", jnp.shape(o_m), (batch, self.num_obs[m])
+                else:
+                    name, shape, expected = f"`observations[{m}]`", jnp.shape(observations[m]), (batch,)
+                raise ValueError(
+                    f"{name} has shape {shape}, expected {expected}: observations need a leading batch axis of "
+                    f"size {batch} (the agent's batch_size, 1 by default), optionally followed by a time axis"
+                )
+
+        # Masking is per-call state, so never replace entries in self.A.
+        A = list(self.A)
         if mask is not None:
             A = list(A)
             for i, m in enumerate(mask):
@@ -1214,39 +1373,35 @@ class Agent(Module):
         B_flat = []
         pB_flat = []
         for i, (B_f, action_dependency) in enumerate(zip(B, B_action_dependencies)):
+            if action_dependency != []:
+                dims = [self.num_controls_multi[d] for d in action_dependency]
+                expected_dims = tuple(dims)
+                if B_f.shape[-len(dims):] != expected_dims:
+                    raise ValueError(
+                        f"B[{i}] action dimensions {B_f.shape[-len(dims):]} do not "
+                        f"match B_action_dependencies dimensions {expected_dims}"
+                    )
+                if pB is not None and pB[i].shape[-len(dims):] != expected_dims:
+                    raise ValueError(
+                        f"pB[{i}] action dimensions {pB[i].shape[-len(dims):]} do not "
+                        f"match B_action_dependencies dimensions {expected_dims}"
+                    )
+            flatten = partial(
+                utils.flatten_B_action_dims,
+                action_dependency=action_dependency,
+                num_controls=self.num_controls_multi,
+                B_dependency=None if B_dependencies is None else B_dependencies[i],
+            )
+            B_flat.append(flatten(B_f))
+            if pB is not None:
+                pB_flat.append(flatten(pB[i]))
+
             if action_dependency == []:
-                # An uncontrolled factor may be given with or without its trailing
-                # size-1 action axis (``utils.random_B_array`` omits it). Add the axis
-                # only when it is missing: B_f is (*batch, next_state, *lagging_states[, 1]).
-                has_action_axis = (
-                    B_dependencies is not None
-                    and B_f.ndim >= len(B_dependencies[i]) + 2
-                    and B_f.shape[-1] == 1
-                )
-                B_flat.append(B_f if has_action_axis else jnp.expand_dims(B_f, axis=-1))
-                if pB is not None:
-                    pB_flat.append(pB[i] if has_action_axis else jnp.expand_dims(pB[i], axis=-1))
                 action_maps.append(
                     {"multi_dependency": [], "multi_dims": [], "flat_dependency": [i], "flat_dims": [1]}
                 )
                 continue
 
-            dims = [self.num_controls_multi[d] for d in action_dependency]
-            expected_dims = tuple(dims)
-            if B_f.shape[-len(dims):] != expected_dims:
-                raise ValueError(
-                    f"B[{i}] action dimensions {B_f.shape[-len(dims):]} do not "
-                    f"match B_action_dependencies dimensions {expected_dims}"
-                )
-            if pB is not None and pB[i].shape[-len(dims):] != expected_dims:
-                raise ValueError(
-                    f"pB[{i}] action dimensions {pB[i].shape[-len(dims):]} do not "
-                    f"match B_action_dependencies dimensions {expected_dims}"
-                )
-            target_shape = list(B_f.shape)[: -len(action_dependency)] + [pymath.prod(dims)]
-            B_flat.append(B_f.reshape(target_shape))
-            if pB is not None:
-                pB_flat.append(pB[i].reshape(target_shape))
             action_maps.append(
                 {
                     "multi_dependency": action_dependency,
@@ -1333,6 +1488,25 @@ class Agent(Module):
             raise NotImplementedError("CV is not implemented")
 
         return default_params
+
+    def _validate_policies(self) -> None:
+        """Check user-supplied policies against the number of factors and `num_controls`.
+
+        Only reads the static policy tuple, so it is safe while `__init__` is traced under `jit`.
+        """
+        for p_idx, policy in enumerate(self.policies._policy_tup):
+            if not all(isinstance(step, tuple) and len(step) == self.num_factors for step in policy):
+                raise ValueError(
+                    "`policies` must have shape (num_policies, policy_len, num_factors) with "
+                    f"num_factors={self.num_factors}; policy {p_idx} is {policy}"
+                )
+            for t, step in enumerate(policy):
+                for f, u in enumerate(step):
+                    if not 0 <= u < self.num_controls[f]:
+                        raise ValueError(
+                            f"`policies` selects action {u} for factor {f} (policy {p_idx}, timestep {t}), "
+                            f"but that factor has {self.num_controls[f]} actions (num_controls={self.num_controls})"
+                        )
 
     def _validate(self) -> None:
         for m in range(self.num_modalities):
