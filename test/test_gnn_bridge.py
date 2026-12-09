@@ -548,9 +548,10 @@ class TestPinnedParserValidation(unittest.TestCase):
         self.assertEqual(report.model_name, "pinned_roundtrip")
         self.assertEqual(report.parsed_shapes["A"], (4, 3))
         self.assertEqual(report.parsed_shapes["B"], (3, 3, 2))
-        self.assertEqual(report.parsed_shapes["C"], (1, 4))
-        self.assertEqual(report.parsed_shapes["D"], (1, 3))
-        self.assertEqual(report.parsed_shapes["E"], (1, 2))
+        # GNN v6 reads a single-group block ``{(...)}`` as a 1-D value.
+        self.assertEqual(report.parsed_shapes["C"], (4,))
+        self.assertEqual(report.parsed_shapes["D"], (3,))
+        self.assertEqual(report.parsed_shapes["E"], (2,))
         for section in gnn._SECTIONS:
             self.assertIn(section, report.sections)
 
@@ -570,9 +571,11 @@ class TestPinnedParserValidation(unittest.TestCase):
 
     def test_repacked_tensor_shapes_fail_with_matching_declarations_and_values(self):
         original = self.spec_path.read_text(encoding="utf-8")
-        for key, shape, formatter in (
-            ("A", (1, 12), gnn._format_matrix),
-            ("B", (1, 3, 6), gnn._format_tensor),
+        # Each repacked value is written as one group; GNN v6 drops that
+        # single-group axis, so it parses as ``parsed``, still not the declared shape.
+        for key, shape, parsed, formatter in (
+            ("A", (1, 12), (12,), gnn._format_matrix),
+            ("B", (1, 3, 6), (3, 6), gnn._format_tensor),
         ):
             with self.subTest(parameter=key):
                 source = getattr(self.model, key)
@@ -591,10 +594,10 @@ class TestPinnedParserValidation(unittest.TestCase):
                     revision=gnn.GNN_PINNED_REVISION,
                 )
                 self.assertFalse(report.ok, report.describe())
-                self.assertEqual(report.parsed_shapes[key], shape)
+                self.assertEqual(report.parsed_shapes[key], parsed)
                 self.assertTrue(
                     any(
-                        mismatch.startswith(f"{key} parses to shape {shape}")
+                        mismatch.startswith(f"{key} parses to shape {parsed}")
                         for mismatch in report.mismatches
                     ),
                     report.describe(),
