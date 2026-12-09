@@ -7,6 +7,11 @@ from pymdp.maths import multidimensional_outer, dirichlet_expected_value
 from pymdp.utils import index_to_onehot
 from jax.tree_util import tree_map
 from jaxtyping import Array
+from jax import vmap, nn, lax
+import jax
+import jax.numpy as jnp
+
+
 def _mask_counts_to_support(counts: Array, support: Array) -> Array:
     """Zero counts on structural zeros, including entire all-zero columns.
 
@@ -86,13 +91,16 @@ def update_obs_likelihood_dirichlet_m(
 
     relevant_factors = tree_map(lambda f_idx: qs[f_idx], dependencies_m)
 
+    support = pA_m if support_mask is None else support_mask
     dfda = vmap(multidimensional_outer)([obs_m] + relevant_factors).sum(axis=0)
     # Counts must not land on a structural zero, or the next update sees a
     # positive concentration and treats the cell as possible.
-    dfda = _mask_counts_to_support(dfda, pA_m)
+    dfda = _mask_counts_to_support(dfda, support)
 
     new_pA_m = pA_m + lr * dfda
-    A_m = _preserve_structural_zeros(dirichlet_expected_value(new_pA_m), pA_m)
+    if support_mask is not None:
+        new_pA_m = jnp.where(support_mask > 0, new_pA_m, 0.0)
+    A_m = _preserve_structural_zeros(dirichlet_expected_value(new_pA_m), support)
 
     return new_pA_m, A_m
     
@@ -178,6 +186,7 @@ def update_state_transition_dirichlet_f(
     actions_f: Array,
     joint_qs_f: Array | list[Array],
     lr: float = 1.0,
+    support_mask: Array | None = None,
 ) -> tuple[Array, Array]:
     """Update one factor's Dirichlet parameters for the transition model.
 
@@ -210,11 +219,14 @@ def update_state_transition_dirichlet_f(
     # \otimes is a multidimensional outer product, not just a outer product of two vectors
     # \kappa is an optional learning rate
 
+    support = pB_f if support_mask is None else support_mask
     joint_qs_f = [joint_qs_f] if isinstance(joint_qs_f, Array) else joint_qs_f
     dfdb = vmap(multidimensional_outer)(joint_qs_f + [actions_f]).sum(axis=0)
-    dfdb = _mask_counts_to_support(dfdb, pB_f)
+    dfdb = _mask_counts_to_support(dfdb, support)
     qB_f = pB_f + lr * dfdb
-    return qB_f, _preserve_structural_zeros(dirichlet_expected_value(qB_f), pB_f)
+    if support_mask is not None:
+        qB_f = jnp.where(support_mask > 0, qB_f, 0.0)
+    return qB_f, _preserve_structural_zeros(dirichlet_expected_value(qB_f), support)
 
 def update_state_transition_dirichlet(
     pB: list[Array],
@@ -266,7 +278,7 @@ def update_state_transition_dirichlet(
        """
        def _updated() -> tuple[Array, Array]:
            return update_state_transition_dirichlet_f(
-               pB_f, actions_onehot_fn(f, na), joint_qs_f, lr=lr
+               pB_f, actions_onehot_fn(f, na), joint_qs_f, lr=lr, support_mask=B_f
            )
 
        # A skipped factor must return the B it was given. Recomputing the
