@@ -35,7 +35,7 @@ Usage
 
     # Bind validation to an exported, immutable copy of the pinned GNN tree:
     #   export_root="$(mktemp -d "${TMPDIR:-/tmp}/pymdp-gnn-pin.XXXXXXXX")"
-    #   git -C <gnn-checkout> archive e2bba8ae2bb5c656558a59cfa5927229f3f4e436 src | tar -x -C "$export_root"
+    #   git -C <gnn-checkout> archive 574a43ed25670d52e1e6c0a8418ab25cb2f47041 src | tar -x -C "$export_root"
     report = gnn.validate_gnn_spec(agent, path, gnn_source_root="<export_root>/src")
     assert report.ok, report.describe()
 
@@ -97,10 +97,10 @@ __all__ = [
 #: GNN release this bridge targets. Mirrors ``.github/gnn-pin.json``: the pin is
 #: the record, this constant is the code-facing surface for library consumers,
 #: and ``./gate.sh gnn`` requires the two to agree.
-GNN_PINNED_RELEASE = "v5.4.0"
+GNN_PINNED_RELEASE = "v6.0.0"
 
-#: Commit of the pinned GNN release (the commit ``v5.4.0`` names).
-GNN_PINNED_REVISION = "e2bba8ae2bb5c656558a59cfa5927229f3f4e436"
+#: Commit of the pinned GNN release (the commit ``v6.0.0`` names).
+GNN_PINNED_REVISION = "574a43ed25670d52e1e6c0a8418ab25cb2f47041"
 
 #: Suffix for emitted specifications (self-identifying; GNN parses it as Markdown).
 GNN_SPEC_SUFFIX = ".gnn.md"
@@ -860,7 +860,8 @@ def validate_gnn_spec(
             parsed = np.asarray(parameters[key], dtype=np.float64)
             source = np.asarray(array, dtype=np.float64)
             parsed_shapes[key] = tuple(int(dim) for dim in parsed.shape)
-            # GNN represents emitted vectors as one row, unlike A/B tensors.
+            # GNN v6 reads the emitted single-group vectors as 1-D; earlier
+            # releases returned them as one row, which is still accepted.
             if key in ("C", "D", "E") and parsed.shape == (1, source.size):
                 parsed = parsed[0]
             if parsed.shape != source.shape:
