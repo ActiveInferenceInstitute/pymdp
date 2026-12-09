@@ -30,9 +30,12 @@ def _preserve_structural_zeros(expected: Array, support: Array) -> Array:
     ``dirichlet_expected_value`` clips concentrations up to ``MINVAL`` before
     normalizing, so a structurally impossible cell comes back positive. Callers
     feed that matrix in as the next model, and the fake mass then accumulates.
-    ``support`` is the concentration from before this update. A zero in the
-    current point estimate is not enough: a deterministic ``B`` can be 0 where
-    its Dirichlet prior is positive, and that cell still has to learn.
+    ``support`` is the support from before this update: the Dirichlet
+    concentration, or its intersection with the current model where the caller
+    treats the model's exact zeros as structural. A zero in the point estimate
+    is not enough on its own: a deterministic ``B`` can be 0 where its Dirichlet
+    prior is positive, and that cell still has to learn unless the caller
+    supplied the model as a support mask.
 
     A column with no concentration at all never learns: keep the Dirichlet
     expectation (uniform after ``MINVAL`` clipping) instead of an all-zero
@@ -91,7 +94,14 @@ def update_obs_likelihood_dirichlet_m(
 
     relevant_factors = tree_map(lambda f_idx: qs[f_idx], dependencies_m)
 
-    support = pA_m if support_mask is None else support_mask
+    # Support is the intersection of the prior and the model: counts only
+    # land where both have support, so an all-zero prior column stays uniform and
+    # a deterministic model's zeros stay zero.
+    support = (
+        pA_m
+        if support_mask is None
+        else jnp.logical_and(pA_m > 0, support_mask > 0)
+    )
     dfda = vmap(multidimensional_outer)([obs_m] + relevant_factors).sum(axis=0)
     # Counts must not land on a structural zero, or the next update sees a
     # positive concentration and treats the cell as possible.
@@ -219,7 +229,14 @@ def update_state_transition_dirichlet_f(
     # \otimes is a multidimensional outer product, not just a outer product of two vectors
     # \kappa is an optional learning rate
 
-    support = pB_f if support_mask is None else support_mask
+    # Support is the intersection of the prior and the model: counts only
+    # land where both have support, so an all-zero prior column stays uniform and
+    # a deterministic model's zeros stay zero.
+    support = (
+        pB_f
+        if support_mask is None
+        else jnp.logical_and(pB_f > 0, support_mask > 0)
+    )
     joint_qs_f = [joint_qs_f] if isinstance(joint_qs_f, Array) else joint_qs_f
     dfdb = vmap(multidimensional_outer)(joint_qs_f + [actions_f]).sum(axis=0)
     dfdb = _mask_counts_to_support(dfdb, support)

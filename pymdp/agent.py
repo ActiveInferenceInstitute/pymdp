@@ -43,23 +43,18 @@ def _broadcast_batch_axis(x: Array, event_ndim: int, batch_size: int, name: str)
     )
 
 
-def _preference_event_ndim(c_m: Array, batch_size: int, policy_len: int, A_given_batched: bool) -> int:
+def _preference_event_ndim(c_m: Array, batch_size: int) -> int:
     """Number of non-batch axes of one modality's preferences `C[m]`.
 
     `C[m]` is `(num_obs,)` or time-indexed `(policy_len, num_obs)`, optionally with
-    a leading batch axis. Only a 2-D `C[m]` is ambiguous: it is unbatched and
-    time-indexed when its leading size can't be a batch size (not 1 or
-    `batch_size`) or batched otherwise, unless that size also equals `policy_len`.
-    Then it follows how `A[m]` was given, as before.
+    a leading batch axis. Only a 2-D `C[m]` is ambiguous: its leading size is a
+    batch axis when it is 1 or `batch_size`, and time otherwise. When that size
+    also equals `policy_len`, a leading batch axis wins; callers must use rank
+    three to express batched temporal preferences.
     """
     if c_m.ndim != 2:
         return 1 if c_m.ndim <= 1 else 2
-    lead = c_m.shape[0]
-    if lead not in (1, batch_size):
-        return 2
-    if lead != policy_len:
-        return 1
-    return 1 if A_given_batched else 2
+    return 1 if c_m.shape[0] in (1, batch_size) else 2
 def _match_stored_dtypes(
     updated: list[Array | None], stored: list[Array | None] | None
 ) -> list[Array | None]:
@@ -269,10 +264,6 @@ class Agent(Module):
             is_canonical = B_action_dependencies == [[f] for f in range(len(B))]
             if not is_canonical:
                 assert num_controls is not None, "Please specify num_controls if you're also using complex action dependencies"
-                if sampling_mode != "full":
-                    raise ValueError(
-                        "Complex B action dependencies require sampling_mode='full'"
-                    )
 
         if learn_A:
             assert pA is not None, "pA is required for A learning"
@@ -363,10 +354,8 @@ class Agent(Module):
         self.num_controls = [b_f.shape[-1] for b_f in B] # dimensions of control states for each hidden state factor
 
         # check that batch_size is consistent with shapes of given A and B
-        A_given_batched = []
         for m, a_m in enumerate(A):
             a_m_state_factors = tuple([self.num_states[f] for f in self.A_dependencies[m]])
-            A_given_batched.append(a_m.ndim > (len(a_m_state_factors) + 1))
             if a_m.ndim > (len(a_m_state_factors) + 1): # this indicates there's a leading batch dimension
                 if a_m.shape[0] == 1 and batch_size > 1:
                     A[m] = jnp.broadcast_to(a_m, (batch_size,) + a_m.shape[1:])
@@ -416,7 +405,7 @@ class Agent(Module):
             C = [
                 _broadcast_batch_axis(
                     c_m,
-                    _preference_event_ndim(c_m, batch_size, policy_len, A_given_batched[m]),
+                    _preference_event_ndim(c_m, batch_size),
                     batch_size,
                     f"C[{m}]",
                 )

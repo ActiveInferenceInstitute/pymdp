@@ -60,23 +60,43 @@ class TestAgentJax(unittest.TestCase):
         )
         self.assertEqual(agent.sampling_mode, "marginal")
 
-    def test_agent_rejects_marginal_sampling_with_complex_actions(self):
-        A = [jnp.eye(2), jnp.eye(2)]
-        B = [
-            jnp.zeros((2, 2, 2, 2)),
-            jnp.zeros((2, 2, 2)),
-        ]
-        # Factor 0 depends on actions from factors 0 and 1
+    def test_agent_warns_on_marginal_sampling_with_complex_actions(self):
+        """The source branch's rejection was superseded by the warning contract (#451).
+
+        `fix/redteam-hardening` merged upstream main and dropped its
+        `ValueError` together with this test's predecessor; the constructor now
+        reports the incompatible request and honours the requested mode.
+        """
+        num_obs = [2, 2]
+        num_states = [2, 2]
+        num_controls = [2, 2]
+        A_dependencies = [[0], [1]]
+        B_dependencies = [[0, 1], [1]]
+        # Factor 0 depends on actions from factors 0 and 1; factor 1 on its own.
         B_action_dependencies = [[0, 1], [1]]
 
-        with self.assertRaisesRegex(ValueError, "sampling_mode='full'"):
-            Agent(
+        A = utils.random_A_array(
+            jr.PRNGKey(0), num_obs, num_states, A_dependencies=A_dependencies
+        )
+        B = utils.random_B_array(
+            jr.PRNGKey(1),
+            num_states,
+            num_controls,
+            B_dependencies=B_dependencies,
+            B_action_dependencies=B_action_dependencies,
+        )
+
+        with self.assertWarns(UserWarning):
+            agent = Agent(
                 A,
                 B,
+                A_dependencies=A_dependencies,
+                B_dependencies=B_dependencies,
                 B_action_dependencies=B_action_dependencies,
-                num_controls=[2, 2],
+                num_controls=num_controls,
                 sampling_mode="marginal",
             )
+        self.assertEqual(agent.sampling_mode, "marginal")
 
     def test_agent_rejects_unimplemented_learning_flags(self):
         A = [jnp.eye(2)]
