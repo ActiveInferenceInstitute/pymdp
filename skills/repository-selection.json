@@ -1,0 +1,56 @@
+{
+  "schema": "aii-host-skill-bundle/v1",
+  "host_repository": "ActiveInferenceInstitute/pymdp",
+  "host_baseline": "1c160ae37133c4002689d1334ff69696354995fd",
+  "skills_source": {
+    "repository": "ActiveInferenceInstitute/aii-active-inference-skills",
+    "commit": "a51b4323f4aab07011948cb223203b9410a256e5"
+  },
+  "selected_ids": [
+    "aii-check-release-compatibility",
+    "aii-compare-inference",
+    "aii-discrete-perception",
+    "aii-validate-gnn"
+  ],
+  "selection": {
+    "repository": "ActiveInferenceInstitute/pymdp",
+    "revision": "1c160ae37133c4002689d1334ff69696354995fd",
+    "url": "https://github.com/ActiveInferenceInstitute/pymdp/blob/1c160ae37133c4002689d1334ff69696354995fd/examples/README.md",
+    "direct_skills": [
+      "aii-check-release-compatibility",
+      "aii-compare-inference",
+      "aii-discrete-perception"
+    ],
+    "prerequisite_skills": [
+      "aii-validate-gnn"
+    ],
+    "routes": [
+      {
+        "route_id": "pymdp-gnn-roundtrip",
+        "revision": "1c160ae37133c4002689d1334ff69696354995fd",
+        "url": "https://github.com/ActiveInferenceInstitute/pymdp/blob/1c160ae37133c4002689d1334ff69696354995fd/docs-mkdocs/guides/gnn-interoperability.md",
+        "runtime": "local",
+        "skills": [
+          "aii-compare-inference"
+        ],
+        "qualification": "pass",
+        "run_ids": [
+          "pymdp-gnn-publish",
+          "pymdp-gnn-belief-parity"
+        ]
+      },
+      {
+        "route_id": "repo-401134746",
+        "revision": "1c160ae37133c4002689d1334ff69696354995fd",
+        "url": "https://github.com/ActiveInferenceInstitute/pymdp/blob/1c160ae37133c4002689d1334ff69696354995fd/examples/README.md",
+        "runtime": null,
+        "skills": [
+          "aii-discrete-perception",
+          "aii-check-release-compatibility"
+        ],
+        "qualification": "reference",
+        "run_ids": []
+      }
+    ]
+  }
+}
