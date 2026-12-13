@@ -68,6 +68,10 @@ class TestEmission(unittest.TestCase):
         ):
             self.assertIn(declaration, spec)
         self.assertIn(f"b_tensor_order: {gnn.GNN_B_ORDER}", spec)
+        axes = "(next_state, previous_state, action)"
+        self.assertIn(f"# Transitions {axes}", spec)
+        self.assertIn(f"canonical orientation {axes}", spec.split("## Footer", 1)[1])
+        self.assertIn("b_tensor_order: next_state_previous_state_action", spec)
         self.assertIn("ModelTimeHorizon=7", spec)
         self.assertIn("A=LikelihoodMatrix", spec)
         self.assertIn("B=TransitionMatrix", spec)
