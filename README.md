@@ -192,6 +192,10 @@ Other repositories that specify or consume models in GNN:
 - [`active_inference_language_model`](https://github.com/ActiveInferenceInstitute/active_inference_language_model) — a language-model stack with GNN specifications and conformance checks.
 - [`ActiveBlockference`](https://github.com/ActiveInferenceInstitute/ActiveBlockference) and [`ActInf_RxInfer`](https://github.com/ActiveInferenceInstitute/ActInf_RxInfer) — block-based and RxInfer implementations in the same ecosystem.
 
+## Active Inference Skills
+
+See the [repository skill bundle](skills/README.md) for portable procedures, their source revisions, and installation instructions.
+
 ## Contributing
 
 This package is under active development. If you would like to contribute, please refer to [CONTRIBUTING.md](CONTRIBUTING.md).
@@ -271,7 +275,3 @@ InstituteOS metadata (`aii-sidecar/v1`): category, maturity, ecosystem relations
 key artifacts, provenance, and portable tasks. It is read by
 [InstituteOS](https://github.com/ActiveInferenceInstitute/InstituteOS) tooling and
 does not affect the project's build or runtime.
-
-## Active Inference Skills
-
-See the [repository skill bundle](skills/README.md) for portable procedures, their source revisions, and installation instructions.
