@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="title desc" width="1200" height="1390" viewBox="0 0 1200 1390">
+<title id="title">What will the agent see next?</title>
+<desc id="desc">A hypothetical binary example. A signal updates the probability of state A from one half to four fifths. Holding the state predicts another signal with probability 0.68. Swapping A and B reduces that probability to 0.32.</desc>
+<defs>
+<marker id="tip161616" viewBox="0 0 14 14" refX="12" refY="7" markerWidth="18" markerHeight="18" orient="auto" markerUnits="userSpaceOnUse"><path d="M1 1L13 7L1 13Z" fill="#161616"/></marker>
+<marker id="tipad2122" viewBox="0 0 14 14" refX="12" refY="7" markerWidth="18" markerHeight="18" orient="auto" markerUnits="userSpaceOnUse"><path d="M1 1L13 7L1 13Z" fill="#ad2122"/></marker>
+</defs>
+<rect x="0" y="0" width="1200" height="1390" fill="#ffffff" stroke="none" stroke-width="2"/>
+<path d="M10 10H1190" stroke="#161616" stroke-width="5" fill="none"/>
+<text x="14" y="60" text-anchor="start" font-family="Arial" font-weight="700" letter-spacing="2" font-size="25" fill="#161616">GRAPHICAL ABSTRACT</text>
+<text x="1184" y="60" text-anchor="end" font-family="Arial" font-weight="700" letter-spacing="2" font-size="24" fill="#ad2122">FORK EDITION  /  WORKED EXAMPLE</text>
+<text x="20" y="167" text-anchor="start" font-family="Arial" font-weight="700" letter-spacing="0" font-size="70" fill="#161616">What will the agent see next?</text>
+<text x="23" y="236" text-anchor="start" font-family="Arial" font-weight="400" letter-spacing="0" font-size="39" fill="#161616">Two hidden states, A and B, start equally likely.</text>
+<text x="23" y="286" text-anchor="start" font-family="Arial" font-weight="400" letter-spacing="0" font-size="39" fill="#161616">The sensor reports a signal or stays silent.</text>
+<path d="M20 337H1180" stroke="#161616" stroke-width="3" fill="none"/>
+<circle cx="48" cy="401" r="28" stroke="none" stroke-width="2" fill="#ad2122"/>
+<text x="48" y="412" text-anchor="middle" font-family="Arial" font-weight="700" letter-spacing="0" font-size="28" fill="#ffffff">1</text>
+<text x="104" y="413" text-anchor="start" font-family="Arial" font-weight="700" letter-spacing="0" font-size="41" fill="#161616">Read the sensor model</text>
+<text x="104" y="481" text-anchor="start" font-family="Arial" font-weight="400" letter-spacing="0" font-size="34" fill="#161616">Signal given A</text>
+<rect x="515" y="453" width="500" height="32" fill="#e5e5e5" stroke="none" stroke-width="2"/>
+<rect x="515" y="453" width="400.0" height="32" fill="#ad2122" stroke="none" stroke-width="2"/>
+<text x="1055" y="481" text-anchor="start" font-family="Arial" font-weight="700" letter-spacing="0" font-size="34" fill="#161616">0.80</text>
+<text x="104" y="545" text-anchor="start" font-family="Arial" font-weight="400" letter-spacing="0" font-size="34" fill="#161616">Signal given B</text>
+<rect x="515" y="517" width="500" height="32" fill="#e5e5e5" stroke="none" stroke-width="2"/>
+<rect x="515" y="517" width="100.0" height="32" fill="#161616" stroke="none" stroke-width="2"/>
+<text x="1055" y="545" text-anchor="start" font-family="Arial" font-weight="700" letter-spacing="0" font-size="34" fill="#161616">0.20</text>
+<path d="M20 607H1180" stroke="#d2d2d2" stroke-width="2" fill="none"/>
+<circle cx="48" cy="672" r="28" stroke="none" stroke-width="2" fill="#ad2122"/>
+<text x="48" y="683" text-anchor="middle" font-family="Arial" font-weight="700" letter-spacing="0" font-size="28" fill="#ffffff">2</text>
+<text x="104" y="684" text-anchor="start" font-family="Arial" font-weight="700" letter-spacing="0" font-size="41" fill="#161616">Infer the state after a signal</text>
+<text x="104" y="751" text-anchor="start" font-family="Arial" font-weight="400" letter-spacing="0" font-size="36" fill="#161616">A is now four times as likely as B.</text>
+<text x="104" y="821" text-anchor="start" font-family="Arial" font-weight="700" letter-spacing="0" font-size="40" fill="#ad2122">P(A | signal) = 0.40 / (0.40 + 0.10) = 0.80</text>
+<path d="M20 884H1180" stroke="#d2d2d2" stroke-width="2" fill="none"/>
+<circle cx="48" cy="951" r="28" stroke="none" stroke-width="2" fill="#ad2122"/>
+<text x="48" y="962" text-anchor="middle" font-family="Arial" font-weight="700" letter-spacing="0" font-size="28" fill="#ffffff">3</text>
+<text x="104" y="963" text-anchor="start" font-family="Arial" font-weight="700" letter-spacing="0" font-size="41" fill="#161616">Predict a second signal under each action</text>
+<text x="104" y="1038" text-anchor="start" font-family="Arial" font-weight="400" letter-spacing="0" font-size="34" fill="#161616">Hold the state</text>
+<rect x="515" y="1010" width="500" height="32" fill="#e5e5e5" stroke="none" stroke-width="2"/>
+<rect x="515" y="1010" width="340.0" height="32" fill="#ad2122" stroke="none" stroke-width="2"/>
+<text x="1055" y="1038" text-anchor="start" font-family="Arial" font-weight="700" letter-spacing="0" font-size="34" fill="#161616">0.68</text>
+<text x="104" y="1102" text-anchor="start" font-family="Arial" font-weight="400" letter-spacing="0" font-size="34" fill="#161616">Swap A and B</text>
+<rect x="515" y="1074" width="500" height="32" fill="#e5e5e5" stroke="none" stroke-width="2"/>
+<rect x="515" y="1074" width="160.0" height="32" fill="#161616" stroke="none" stroke-width="2"/>
+<text x="1055" y="1102" text-anchor="start" font-family="Arial" font-weight="700" letter-spacing="0" font-size="34" fill="#161616">0.32</text>
+<text x="104" y="1184" text-anchor="start" font-family="Arial" font-weight="400" letter-spacing="0" font-size="36" fill="#161616">Hold gives 0.80 × 0.80 + 0.20 × 0.20 = 0.68.</text>
+<text x="104" y="1241" text-anchor="start" font-family="Arial" font-weight="400" letter-spacing="0" font-size="36" fill="#161616">Swapping reverses the weights on A and B.</text>
+<path d="M20 1306H1180" stroke="#161616" stroke-width="3" fill="none"/>
+<text x="23" y="1360" text-anchor="start" font-family="Arial" font-weight="700" letter-spacing="0" font-size="31" fill="#161616">Illustrative probabilities only. Choosing an action requires an objective.</text>
+</svg>
