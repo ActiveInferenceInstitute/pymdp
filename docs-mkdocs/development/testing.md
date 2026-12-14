@@ -14,6 +14,14 @@ One optional leading `--` after the arm is consumed; remaining arguments are
 forwarded, e.g. `./gate.sh test -- --cov=pymdp --cov-report=term`.
 The notebook runner's own internal separator is retained.
 
+## Qualify the Institute fork locally
+
+For an ordinary pull request to the fork's `master`, run `./gate.sh lint` and
+`./gate.sh test` on the exact candidate commit. Run the affected `gnn`, `docs`,
+`notebooks` or `package` arms when changing those surfaces. Record the commit
+SHA, Python version and the results, including skips, in the pull request.
+Hosted checks add matrix and release coverage to the local gate.
+
 ## Install the test environment
 
 ```bash
