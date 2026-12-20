@@ -55,6 +55,8 @@ test = [
     "mediapy>=1.2.4",
     "nbval>=0.11.0",
     "pybefit",
+    # Pyro 1.9.2 imports torch.jit.script through pybefit. Torch 2.16 removed it.
+    "torch<2.16",
     "pygraphviz>=1.14",
     "pytest-cov>=7.0.0",
     "pytest>=8.4.2",
