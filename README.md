@@ -269,5 +269,4 @@ measured arm times live in the generated
 This repository carries a committed [`.aii/`](.aii/README.md) sidecar with curated
 InstituteOS metadata (`aii-sidecar/v1`): category, maturity, ecosystem relations,
 key artifacts, provenance, and portable tasks. It is read by
-[InstituteOS](https://github.com/ActiveInferenceInstitute/InstituteOS) tooling and
-does not affect the project's build or runtime.
+InstituteOS tooling and does not affect the project's build or runtime.
