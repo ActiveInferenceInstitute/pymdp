@@ -25,9 +25,9 @@ skills_source=/path/to/aii-active-inference-skills
 project=/path/to/agent-project
 test "$(git -C "$skills_source" rev-parse HEAD)" = "a51b4323f4aab07011948cb223203b9410a256e5" && \
 PYTHONPATH="$skills_source/src" python3.14 -m aii_skills export \
-  --target codex --out "$project" --repository ActiveInferenceInstitute/pymdp --dry-run
+  --target portable --out "$project" --repository ActiveInferenceInstitute/pymdp --dry-run
 ```
 
-For Claude Code use `--target claude`. For Markdown that can be read without agent discovery use `--target portable`. An existing managed installation can be upgraded after inspecting conflicts. A fresh export to an empty staging directory gives an independent copy for comparison.
+The portable target writes to `skills/`. For Codex use `--target codex`, and for Claude Code use `--target claude`. After reviewing the proposed paths and conflicts, repeat the command without `--dry-run` to install. To compare against this bundle, export the portable target to an empty staging directory.
 
-The [selection receipt](repository-selection.json) records the host baseline, source revision, closure and route evidence. The [install manifest](.aii-skills-install.json) maps files to SHA-256 hashes. Each skill directory carries its own license and notices.
+The [selection receipt](repository-selection.json) records the host baseline, source revision, closure and route evidence. The [install manifest](.aii-skills-install.json) maps files to SHA-256 hashes. Each skill directory carries its own license. The [bundle notice](NOTICE) records attribution.
