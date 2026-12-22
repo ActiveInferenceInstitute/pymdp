@@ -112,7 +112,8 @@ GNN_SOURCE_ENV = "PYMDP_GNN_ROOT"
 GNN_PYTHON_ENV = "PYMDP_GNN_PYTHON"
 
 #: Orientation of ``B`` in emitted specifications (pymdp's canonical order).
-GNN_B_ORDER = "next_state_previous_state_action"
+_B_AXES = ("next_state", "previous_state", "action")
+GNN_B_ORDER = "_".join(_B_AXES)
 
 _SECTIONS = (
     "GNNSection",
@@ -493,9 +494,10 @@ def _render_spec(model: FlatPOMDP) -> str:
         f"Flat discrete POMDP exported from pymdp: {no} observations, "
         f"{ns} hidden states, {na} actions."
     )
+    transition_axes = ", ".join(_B_AXES)
     state_space = [
         f"A[{no},{ns},type=float]   # Likelihood mapping hidden states to observations",
-        f"B[{ns},{ns},{na},type=float]   # Transitions (next_state, previous_state, action)",
+        f"B[{ns},{ns},{na},type=float]   # Transitions ({transition_axes})",
         f"C[{no},type=float]   # Log-preferences over observations",
         f"D[{ns},type=float]   # Prior over initial hidden states",
     ]
@@ -533,7 +535,7 @@ def _render_spec(model: FlatPOMDP) -> str:
     footer = (
         f"Emitted by pymdp {_pymdp_version()} (pymdp.gnn) from the model "
         f'"{model.name}". B is written in pymdp\'s canonical orientation '
-        f"({GNN_B_ORDER.replace('_', ', ')}) and declared as b_tensor_order in "
+        f"({transition_axes}) and declared as b_tensor_order in "
         f"ModelParameters. Emitted for validation against GNN {GNN_PINNED_RELEASE} "
         f"({GNN_PINNED_REVISION[:8]})."
     )
