@@ -8,6 +8,11 @@ They contain a summary of all the important steps you need to take to contribute
 to the package. As a general statement, the more familiar you already are
 with git(hub), the less relevant the detailed instructions below will be for you.
 
+## Qualify a change to the Institute fork
+
+If your pull request targets `ActiveInferenceInstitute/pymdp` on `master`,
+follow the [local qualification guide](docs-mkdocs/development/testing.md#qualify-the-institute-fork-locally).
+The upstream contribution instructions below apply to `infer-actively/pymdp`.
 
 ## Types of Contribution
 

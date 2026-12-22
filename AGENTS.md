@@ -49,8 +49,10 @@ upstream's step-level changes on top. The current fork delta is whatever
 
 ## Verification gate
 
-`./gate.sh` is the single entry point; each arm is separately runnable and CI
-calls the same arms, so a command is never defined twice.
+Qualify ordinary changes to the Institute fork's `master` locally on the exact
+candidate commit. Follow the [testing guide](docs-mkdocs/development/testing.md#qualify-the-institute-fork-locally)
+for the required local arms and pull request evidence. `./gate.sh` is the
+single entry point. Each arm runs independently, and CI calls the same arms.
 
 ```bash
 uv venv .venv && uv sync --group test   # once (add --group dev --extra docs as needed)
