@@ -9,3 +9,12 @@ The public Read the Docs site follows upstream `infer-actively/pymdp`.
 - Look up model conventions, the Python API, or releases. [Reference](reference/README.md)
 - Run validation, build the documentation, or update the fork. [Development](development/README.md)
 - Render and verify the JOSS source edition. [Manuscript](manuscript/README.md)
+
+## Which behavior belongs to the published software description?
+
+The [publication note](manuscript/00_publication_note.md) dates the JOSS
+description. Its [usage section](manuscript/04_usage.md) explains how to
+combine methods of an `Agent` into a custom `step()`. Before reproducing an
+example, record the installed version and whether the implementation uses
+the JAX API or the legacy NumPy interface. Check method signatures against
+that version.
