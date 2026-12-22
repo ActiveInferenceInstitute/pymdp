@@ -35,6 +35,8 @@ dependencies = [
     'mctx>=0.0.5',
     'networkx>=3.3',
     'opt_einsum>=3.3',
+    # Imported directly, and by jax.experimental.sparse. JAX 0.12.2 stopped requiring it.
+    'scipy>=1.10',
     'jaxtyping>=0.2',
 ]
 
