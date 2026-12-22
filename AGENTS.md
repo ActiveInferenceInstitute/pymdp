@@ -32,7 +32,7 @@ fork-local feature fit.
 The explicit 2026-11-13 group19 assignment permits correctness repairs to
 preserved upstream-inherited source and associated documentation. This is a
 bounded exception, not a changed default. Acceptance requires the parent's
-source-bound GitVault test receipts; publication and upstream forwarding stay
+source-bound test receipts; publication and upstream forwarding stay
 with the authorized integration owner. P2, P9 and P16 scientific/semantic
 decisions, pins, and external prerequisites are not waived.
 
