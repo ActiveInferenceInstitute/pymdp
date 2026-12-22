@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="title desc" width="1200" height="632" viewBox="0 0 1200 632">
+<title id="title">The action and observation loop</title>
+<desc id="desc">An agent uses observations to infer hidden states and selects actions. An environment changes state in response to an action and generates the next observation.</desc>
+<defs>
+<marker id="tip161616" viewBox="0 0 14 14" refX="12" refY="7" markerWidth="18" markerHeight="18" orient="auto" markerUnits="userSpaceOnUse"><path d="M1 1L13 7L1 13Z" fill="#161616"/></marker>
+<marker id="tipad2122" viewBox="0 0 14 14" refX="12" refY="7" markerWidth="18" markerHeight="18" orient="auto" markerUnits="userSpaceOnUse"><path d="M1 1L13 7L1 13Z" fill="#ad2122"/></marker>
+</defs>
+<rect x="0" y="0" width="1200" height="632" fill="#ffffff" stroke="none" stroke-width="2"/>
+<path d="M10 10H1190" stroke="#161616" stroke-width="5" fill="none"/>
+<text x="14" y="60" text-anchor="start" font-family="Arial" font-weight="700" letter-spacing="2" font-size="25" fill="#161616">DISCRETE ACTIVE INFERENCE</text>
+<text x="1184" y="60" text-anchor="end" font-family="Arial" font-weight="700" letter-spacing="2" font-size="24" fill="#ad2122">FORK EDITION  /  READING GUIDE</text>
+<rect x="54" y="193" width="496" height="258" fill="#f4f4f3" stroke="#161616" stroke-width="3"/>
+<text x="302" y="271" text-anchor="middle" font-family="Arial" font-weight="700" letter-spacing="0" font-size="46" fill="#161616">Agent</text>
+<path d="M167 304h270" stroke="#d2d2d2" stroke-width="3" fill="none"/>
+<text x="302" y="360" text-anchor="middle" font-family="Arial" font-weight="400" letter-spacing="0" font-size="34" fill="#161616">Infer hidden states</text>
+<text x="302" y="406" text-anchor="middle" font-family="Arial" font-weight="400" letter-spacing="0" font-size="34" fill="#161616">Select a control</text>
+<rect x="650" y="193" width="496" height="258" fill="#f4f4f3" stroke="#161616" stroke-width="3"/>
+<text x="898" y="271" text-anchor="middle" font-family="Arial" font-weight="700" letter-spacing="0" font-size="46" fill="#161616">Environment</text>
+<path d="M763 304h270" stroke="#d2d2d2" stroke-width="3" fill="none"/>
+<text x="898" y="360" text-anchor="middle" font-family="Arial" font-weight="400" letter-spacing="0" font-size="34" fill="#161616">Update hidden states</text>
+<text x="898" y="406" text-anchor="middle" font-family="Arial" font-weight="400" letter-spacing="0" font-size="34" fill="#161616">Generate an observation</text>
+<path d="M302 192V134H898V182" stroke="#ad2122" stroke-width="4" fill="none" marker-end="url(#tipad2122)"/>
+<rect x="489" y="105" width="222" height="48" fill="#ffffff" stroke="none" stroke-width="2"/>
+<text x="600" y="146" text-anchor="middle" font-family="Arial" font-weight="700" letter-spacing="0" font-size="40" fill="#ad2122">Action</text>
+<path d="M898 452V518H302V464" stroke="#161616" stroke-width="4" fill="none" marker-end="url(#tip161616)"/>
+<rect x="409" y="489" width="382" height="55" fill="#ffffff" stroke="none" stroke-width="2"/>
+<text x="600" y="530" text-anchor="middle" font-family="Arial" font-weight="700" letter-spacing="0" font-size="39" fill="#161616">Next observation</text>
+<path d="M10 602H1190" stroke="#161616" stroke-width="5" fill="none"/>
+</svg>
