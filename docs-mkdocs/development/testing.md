@@ -14,6 +14,30 @@ One optional leading `--` after the arm is consumed; remaining arguments are
 forwarded, e.g. `./gate.sh test -- --cov=pymdp --cov-report=term`.
 The notebook runner's own internal separator is retained.
 
+## Qualify the Institute fork locally
+
+For an ordinary pull request to the fork's `master`, run `./gate.sh lint` and
+`./gate.sh test` on the exact candidate commit. Run the affected `gnn`, `docs`,
+`notebooks` or `package` arms when changing those surfaces. Record the commit
+SHA, Python version and the results, including skips, in the pull request.
+Recheck the new head whenever the candidate changes. Local results supplement
+hosted checks. Merge only after the required checks pass and the current head
+has independent approval.
+
+Run the full pre-PR gate and package check from a clean repository root
+with a GNN checkout that contains the [pinned revision](#gnn-bridge-and-importer-conformance-opt-in).
+
+```bash
+git rev-parse HEAD
+uv sync --python 3.14 --group dev --group test --extra gnn --extra docs --extra nb
+uv run --no-sync python --version
+PYMDP_GNN_CHECKOUT=/path/to/Generalized_Notation_Notation ./gate.sh all
+./gate.sh package
+```
+
+`all` includes the CI notebook tier. The separate `package` arm installs the
+wheel and imports it from outside the source tree.
+
 ## Install the test environment
 
 ```bash
@@ -57,15 +81,15 @@ therefore the whole static arm.
 
 ## CI shape
 
-The workflows are a thin mapping onto arms, so a push runs each command once:
+The workflows call the same gate arms. Some run only for affected paths.
 
 | Workflow | Jobs | What runs |
 | --- | --- | --- |
 | `Lint` | 1 | `./gate.sh lint` |
-| `Test` | 4 unit interpreters (3.11–3.14) + 1 notebooks job | `./gate.sh test`; coverage is collected and uploaded once, on 3.14. `./gate.sh notebooks` runs once, on 3.14, instead of in every matrix cell. |
+| `Test` | 3 unit interpreters (3.12–3.14) + 1 notebooks job | `./gate.sh test` runs on each interpreter. The 3.14 unit job collects coverage. A separate 3.14 job runs `./gate.sh notebooks` once. |
 | `Docs` | 1 | `./gate.sh docs` after `uv sync --no-default-groups --extra docs`. |
 | `Python package` | 1 | `./gate.sh package` on 3.14. |
-| `Nightly Tests` | 1 | `./gate.sh test-nightly` and `./gate.sh notebooks-nightly` (manual dispatch on this fork; the schedule is disabled because the fork's delta is metadata only). |
+| `Nightly Tests` | 3 interpreters (3.12–3.14) | Manual dispatch runs `./gate.sh test-nightly` and `./gate.sh notebooks-nightly` on each interpreter. |
 
 Before the gate, the `Test` matrix executed the 16-notebook CI tier four times
 and uploaded four coverage artifacts, and `Python package` built and installed
@@ -95,7 +119,7 @@ Notebook execution is tiered through manifests, and the gate wraps the same
 runner CI uses:
 
 - `test/notebooks/ci_notebooks.txt` — the PR tier, run by `./gate.sh notebooks`.
-- `test/notebooks/nightly_notebooks.txt` — the scheduled tier, run by
+- `test/notebooks/nightly_notebooks.txt` — the nightly tier, run manually on this fork by
   `./gate.sh notebooks-nightly`; see
   [`test/notebooks/README.md`](https://github.com/ActiveInferenceInstitute/pymdp/blob/master/test/notebooks/README.md).
 
