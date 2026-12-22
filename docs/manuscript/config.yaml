@@ -1,12 +1,14 @@
 paper:
   title: "pymdp: A Python library for active inference in discrete state spaces"
   subtitle: "Journal of Open Source Software manuscript source edition"
+  date: "Original publication 2022 · DOI 10.21105/joss.04098"
 
 authors:
   - name: "Conor Heins"
   - name: "Beren Millidge"
   - name: "Daphne Demekas"
   - name: "Brennan Klein"
+    orcid: "0000-0001-8326-5044"
   - name: "Karl Friston"
   - name: "Iain D. Couzin"
   - name: "Alexander Tschantz"
