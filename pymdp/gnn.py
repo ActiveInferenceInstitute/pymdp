@@ -35,7 +35,7 @@ Usage
 
     # Bind validation to an exported, immutable copy of the pinned GNN tree:
     #   export_root="$(mktemp -d "${TMPDIR:-/tmp}/pymdp-gnn-pin.XXXXXXXX")"
-    #   git -C <gnn-checkout> archive 574a43ed25670d52e1e6c0a8418ab25cb2f47041 src | tar -x -C "$export_root"
+    #   git -C <gnn-checkout> archive fe5f9cc0d717e71e3855e0029843da4cc98ef3d4 src | tar -x -C "$export_root"
     report = gnn.validate_gnn_spec(agent, path, gnn_source_root="<export_root>/src")
     assert report.ok, report.describe()
 
@@ -100,7 +100,7 @@ __all__ = [
 GNN_PINNED_RELEASE = "v6.0.0"
 
 #: Commit of the pinned GNN release (the commit ``v6.0.0`` names).
-GNN_PINNED_REVISION = "574a43ed25670d52e1e6c0a8418ab25cb2f47041"
+GNN_PINNED_REVISION = "fe5f9cc0d717e71e3855e0029843da4cc98ef3d4"
 
 #: Suffix for emitted specifications (self-identifying; GNN parses it as Markdown).
 GNN_SPEC_SUFFIX = ".gnn.md"

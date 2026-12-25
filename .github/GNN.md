@@ -8,7 +8,7 @@ parser pin and exercises round trips on generated test models.
 - **Pin file:** [`.github/gnn-pin.json`](gnn-pin.json) — schema
   `gnn-importer-pin/v1`, repository
   `ActiveInferenceInstitute/Generalized_Notation_Notation`, tag `v6.0.0`,
-  commit `574a43ed25670d52e1e6c0a8418ab25cb2f47041`.
+  commit `fe5f9cc0d717e71e3855e0029843da4cc98ef3d4`.
 - **Arm:** `./gate.sh gnn` runs the shipped upstream reader,
   `python -m gnn.importers check --repo . --require-pointer`, from a
   materialized pinned parser tree, then runs `test/test_gnn_bridge.py` there.

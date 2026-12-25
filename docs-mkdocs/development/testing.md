@@ -131,7 +131,7 @@ Both arms default to `-n0` inside the runner to avoid xdist/nbval conflicts.
 Notation specification and validates it against the pinned GNN parser.
 
 The pin is a file, [`.github/gnn-pin.json`](https://github.com/ActiveInferenceInstitute/pymdp/blob/master/.github/gnn-pin.json),
-which records GNN `v6.0.0` at `574a43ed25670d52e1e6c0a8418ab25cb2f47041`. It is
+which records GNN `v6.0.0` at `fe5f9cc0d717e71e3855e0029843da4cc98ef3d4`. It is
 read by GNN's shipped reader — `python -m gnn.importers check --repo .` — not by
 a local parser, and [`.github/GNN.md`](https://github.com/ActiveInferenceInstitute/pymdp/blob/master/.github/GNN.md)
 is the pointer that reader checks. `pymdp.gnn.GNN_PINNED_RELEASE` /
@@ -143,7 +143,7 @@ PYMDP_GNN_CHECKOUT=/path/to/Generalized_Notation_Notation ./gate.sh gnn
 # or point the arm at a tree you exported yourself:
 GNN_EXPORT_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/pymdp-gnn-pin.XXXXXXXX")"
 git -C /path/to/Generalized_Notation_Notation \
-  archive 574a43ed25670d52e1e6c0a8418ab25cb2f47041 src |
+  archive fe5f9cc0d717e71e3855e0029843da4cc98ef3d4 src |
   tar -x -C "$GNN_EXPORT_ROOT"
 PYMDP_GNN_ROOT="$GNN_EXPORT_ROOT/src" ./gate.sh gnn
 ```
