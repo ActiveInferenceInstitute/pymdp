@@ -84,7 +84,7 @@ factorized models belongs to GNN, so multi-modality/multi-factor models are
 refused here rather than flattened by a second convention.
 
 - Pin: `.github/gnn-pin.json` records GNN v6.0.0
-  (`574a43ed25670d52e1e6c0a8418ab25cb2f47041`). `pymdp.gnn.GNN_PINNED_RELEASE` /
+  (`fe5f9cc0d717e71e3855e0029843da4cc98ef3d4`). `pymdp.gnn.GNN_PINNED_RELEASE` /
   `GNN_PINNED_REVISION` mirror it for library consumers, and `./gate.sh gnn`
   requires the two to agree (`--expected-tag` / `--expected-commit`), so a bump
   changes the pin first and the constants with it.
